@@ -27,7 +27,9 @@ permissions:
 
 jobs:
   style:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    # GitHub-hosted on purpose: its image ships Homebrew. On Blacksmith the
+    # setup-homebrew step ran past this job's 15-minute timeout.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

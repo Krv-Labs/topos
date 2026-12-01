@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use super::mapper_common::{logical_operator_attribute, map_tree_sitter_to_uast, TestNodeFilter};
+use super::mapper_common::{map_tree_sitter_to_uast, operator_attribute, TestNodeFilter};
 use super::models::{AttributeValue, UASTNode};
 
 const DUNDER_NAME: &[u8] = b"__name__";
@@ -92,14 +92,18 @@ fn is_guard(node: &Node, source: &[u8]) -> bool {
 pub fn map_node_kind(node: &Node) -> &'static str {
     let kind = node.kind();
     const NODE_KIND_TABLE: &[(&str, &str)] = &[
+        // Declarations & imports
         ("function_definition", "FunctionDecl"),
         ("class_definition", "TypeDecl"),
-        ("lexical_declaration", "VarDecl"),
-        ("variable_declaration", "VarDecl"),
+        ("import_statement", "ImportDecl"),
+        ("import_from_statement", "ImportDecl"),
+        // Blocks & control flow
+        ("block", "BlockStmt"),
         ("if_statement", "IfStmt"),
         ("for_statement", "ForStmt"),
         ("while_statement", "WhileStmt"),
         ("match_statement", "MatchStmt"),
+        ("case_clause", "CaseClause"),
         ("return_statement", "ReturnStmt"),
         ("break_statement", "BreakStmt"),
         ("continue_statement", "ContinueStmt"),
@@ -108,27 +112,53 @@ pub fn map_node_kind(node: &Node) -> &'static str {
         ("finally_clause", "FinallyClause"),
         ("with_statement", "WithStmt"),
         ("assert_statement", "AssertStmt"),
+        ("expression_statement", "ExprStmt"),
+        ("yield", "YieldExpr"),
+        // Expressions
         ("conditional_expression", "ConditionalExpr"),
         ("list_comprehension", "Comprehension"),
         ("set_comprehension", "Comprehension"),
         ("dictionary_comprehension", "Comprehension"),
         ("generator_expression", "Comprehension"),
-        ("expression_statement", "ExprStmt"),
         ("assignment", "AssignExpr"),
         ("augmented_assignment", "AssignExpr"),
-        ("binary_expression", "BinaryExpr"),
+        ("named_expression", "AssignExpr"),
+        ("binary_operator", "BinaryExpr"),
+        ("comparison_operator", "BinaryExpr"),
         ("boolean_operator", "BinaryExpr"),
-        ("unary_expression", "UnaryExpr"),
+        ("unary_operator", "UnaryExpr"),
+        ("not_operator", "UnaryExpr"),
+        ("await", "UnaryExpr"),
+        ("parenthesized_expression", "ParenExpr"),
+        ("lambda", "LambdaExpr"),
         ("call", "CallExpr"),
-        ("call_expression", "CallExpr"),
-        ("member_expression", "MemberExpr"),
-        ("field_expression", "MemberExpr"),
+        ("attribute", "MemberExpr"),
         ("subscript", "MemberExpr"),
+        // Composite literals & fields
+        ("list", "CompositeLiteral"),
+        ("dictionary", "CompositeLiteral"),
+        ("tuple", "CompositeLiteral"),
+        ("set", "CompositeLiteral"),
+        ("pair", "FieldInit"),
+        ("keyword_argument", "FieldInit"),
+        // Parameters & arguments
+        ("parameters", "ParamList"),
+        ("lambda_parameters", "ParamList"),
+        ("typed_parameter", "Param"),
+        ("default_parameter", "Param"),
+        ("typed_default_parameter", "Param"),
+        ("list_splat_pattern", "Param"),
+        ("dictionary_splat_pattern", "Param"),
+        ("argument_list", "ArgList"),
+        // Identifiers, types, literals, trivia
         ("identifier", "Identifier"),
+        ("type", "TypeRef"),
+        ("true", "Literal"),
+        ("false", "Literal"),
+        ("none", "Literal"),
+        ("comment", "Comment"),
+        // File root
         ("module", "File"),
-        ("program", "File"),
-        ("translation_unit", "File"),
-        ("source_file", "File"),
     ];
     if let Some((_, mapped)) = NODE_KIND_TABLE.iter().find(|(k, _)| *k == kind) {
         return mapped;
@@ -198,7 +228,7 @@ fn extract_type_attributes(node: &Node, source: &[u8]) -> HashMap<String, Attrib
 
 fn extract_attributes(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
     let mut attrs = extract_type_attributes(node, source);
-    attrs.extend(logical_operator_attribute(node, source));
+    attrs.extend(operator_attribute(node, source));
     attrs
 }
 
@@ -303,5 +333,55 @@ mod tests {
             kinds.contains("if_statement"),
             "a __main__ guard with an else branch must be kept, not dropped"
         );
+    }
+
+    #[test]
+    fn maps_python_structural_kinds_and_operator_attributes() {
+        let source = r#"
+import os
+# leading comment
+def compute(a: int, b: int = 1) -> list:
+    total = a + b
+    diff = a - b
+    total += diff
+    fn_val = lambda x: x * 2
+    items = [total, fn_val(a)]
+    match total:
+        case 0:
+            return []
+        case _:
+            return items
+"#;
+        let tree = parse(source);
+        let uast = map_python_tree_to_uast(tree.root_node(), source.as_bytes(), None);
+        fn walk<'a>(node: &'a UASTNode, out: &mut Vec<&'a UASTNode>) {
+            out.push(node);
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let mut all = Vec::new();
+        walk(&uast, &mut all);
+
+        assert!(all.iter().any(|n| n.kind == "ImportDecl"));
+        assert!(all.iter().any(|n| n.kind == "BlockStmt"));
+        assert!(all.iter().any(|n| n.kind == "CaseClause"));
+        assert!(all.iter().any(|n| n.kind == "LambdaExpr"));
+        assert!(all.iter().any(|n| n.kind == "Param"));
+        assert!(all.iter().any(|n| n.kind == "TypeRef"));
+        assert!(all.iter().any(|n| n.kind == "CompositeLiteral"));
+        assert!(all.iter().any(|n| n.kind == "Comment"));
+
+        let ops: Vec<&str> = all
+            .iter()
+            .filter_map(|n| match n.attributes.get("operator") {
+                Some(AttributeValue::Str(s)) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(ops.contains(&"+"), "missing `+` in {ops:?}");
+        assert!(ops.contains(&"-"), "missing `-` in {ops:?}");
+        assert!(ops.contains(&"+="), "missing `+=` in {ops:?}");
+        assert!(ops.contains(&"*"), "missing `*` in {ops:?}");
     }
 }

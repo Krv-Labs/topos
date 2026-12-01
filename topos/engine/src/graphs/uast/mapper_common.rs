@@ -120,7 +120,10 @@ fn extract_boolean_operator_logical_op(node: &Node, source: &[u8]) -> Option<Str
 /// Extract the operator token text for any binary, unary, compound-assignment,
 /// or update expression node.
 fn extract_any_operator(node: &Node, source: &[u8]) -> Option<String> {
-    if let Some(op_node) = node.child_by_field_name("operator") {
+    if let Some(op_node) = node
+        .child_by_field_name("operator")
+        .or_else(|| node.child_by_field_name("operators"))
+    {
         if let Ok(text) = op_node.utf8_text(source) {
             let trimmed = text.trim();
             if !trimmed.is_empty() {
@@ -132,7 +135,7 @@ fn extract_any_operator(node: &Node, source: &[u8]) -> Option<String> {
         return extract_boolean_operator_logical_op(node, source);
     }
     // Fallback for grammars/nodes where the operator is an anonymous child
-    // without a named field (e.g. unary/update/compound assignment tokens).
+    // without a named field (e.g. unary/update/compound assignment/not tokens).
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
         if !child.is_named() {
@@ -159,8 +162,12 @@ fn extract_any_operator(node: &Node, source: &[u8]) -> Option<String> {
 pub fn operator_attribute(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
     let op = match node.kind() {
         "binary_expression"
+        | "binary_operator"
+        | "comparison_operator"
         | "boolean_operator"
         | "unary_expression"
+        | "unary_operator"
+        | "not_operator"
         | "compound_assignment_expr"
         | "augmented_assignment_expression"
         | "augmented_assignment"

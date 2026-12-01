@@ -1038,50 +1038,27 @@ const STATEMENT_KINDS: &[&str] = &[
     "VarDecl",
 ];
 
-/// Native tree-sitter node kinds for a switch/match case arm across every
-/// supported language. `build_match` emits one CFG branch per arm, so
-/// [`match_arms`] returns these nodes verbatim rather than unwrapping into
-/// their bodies (which would flatten a multi-statement arm and inflate the
-/// branch count).
-const ARM_NATIVE_KINDS: &[&str] = &[
-    "match_arm",          // Rust
-    "case_clause",        // Python `match`
-    "expression_case",    // Go `switch`
-    "type_case",          // Go type switch
-    "default_case",       // Go `default:`
-    "communication_case", // Go `select`
-    "switch_case",        // JS / TS `case`
-    "switch_default",     // JS / TS `default`
-    "case_statement",     // C++ `case` / `default`
-];
-
-/// Whether `node` is a switch/match case arm (see [`ARM_NATIVE_KINDS`]).
+/// Whether `node` is a switch/match case arm (canonical `CaseClause` across all
+/// supported mappers).
 fn is_case_arm(node: &UASTNode) -> bool {
     node.kind == "CaseClause"
-        || (node.kind == "Unknown" && ARM_NATIVE_KINDS.contains(&node.native.node_kind.as_str()))
 }
 
-/// Native tree-sitter node kinds that act as transparent block
-/// containers (when mapped to `"Unknown"` or wrapper containers).
-const BLOCK_NATIVE_KINDS: &[&str] = &[
+/// Transparent wrapper containers that are not themselves `BlockStmt`
+/// (e.g. `else_clause`/`elif_clause`, Go's `statement_list`, plus `"block"`/`"suite"`
+/// fallback for manually constructed `Unknown` test nodes).
+const BLOCK_WRAPPER_NATIVE_KINDS: &[&str] = &[
     "block",
     "suite",
-    "compound_statement",
-    "statement_block",
-    "function_body",
-    "do_statement", // C++ (JS maps it to WhileStmt)
     "else_clause",
     "elif_clause",
     "statement_list", // Go wraps a `block`'s statements one level deeper
-    "expression_case",
-    "type_case",
-    "default_case",
-    "communication_case",
 ];
 
 fn is_block_container(node: &UASTNode) -> bool {
     node.kind == "BlockStmt"
-        || (node.kind == "Unknown" && BLOCK_NATIVE_KINDS.contains(&node.native.node_kind.as_str()))
+        || (node.kind == "Unknown"
+            && BLOCK_WRAPPER_NATIVE_KINDS.contains(&node.native.node_kind.as_str()))
 }
 
 /// Flatten a child list, descending into block-shaped `Unknown` nodes, to

@@ -704,11 +704,12 @@ mod tests {
     #[test]
     fn from_uast_cpp_do_while_body_keeps_its_branches() {
         use crate::graphs::ast::dispatch::parse_source;
-        // C++ `do_statement` maps to `Unknown`; its body must still be walked.
+        // C++ `do_statement` is a loop (`WhileStmt`): the body's `if` and the
+        // loop itself each add a branch, as for JavaScript `do … while`.
         let source = "int f(int n) {\n    int s = 0;\n    do {\n        if (n % 2) { s += n; }\n        n--;\n    } while (n > 0);\n    return s;\n}\n";
         let result = parse_source(source, "cpp", None).unwrap();
         let cfg = ControlFlowGraph::from_uast(&result.uast_root);
-        assert_eq!(cfg.cyclomatic_complexity(), 2);
+        assert_eq!(cfg.cyclomatic_complexity(), 3);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use super::mapper_common::{logical_operator_attribute, map_tree_sitter_to_uast};
+use super::mapper_common::{map_tree_sitter_to_uast, operator_attribute};
 use super::models::{AttributeValue, UASTNode};
 
 /// Real tree-sitter-cpp grammar node names (verified against the
@@ -64,10 +64,14 @@ fn has_function_declarator(node: &Node) -> bool {
 }
 
 const STATEMENT_TYPES: &[(&str, &str)] = &[
+    ("compound_statement", "BlockStmt"),
     ("if_statement", "IfStmt"),
     ("for_statement", "ForStmt"),
+    ("for_range_loop", "ForStmt"),
     ("while_statement", "WhileStmt"),
+    ("do_statement", "WhileStmt"),
     ("switch_statement", "MatchStmt"),
+    ("case_statement", "CaseClause"),
     ("return_statement", "ReturnStmt"),
     ("break_statement", "BreakStmt"),
     ("continue_statement", "ContinueStmt"),
@@ -75,16 +79,23 @@ const STATEMENT_TYPES: &[(&str, &str)] = &[
     ("try_statement", "TryStmt"),
     ("catch_clause", "CatchClause"),
     ("expression_statement", "ExprStmt"),
+    ("preproc_include", "ImportDecl"),
 ];
 
 const EXPRESSION_TYPES: &[(&str, &str)] = &[
     ("assignment_expression", "AssignExpr"),
+    ("update_expression", "AssignExpr"),
     ("binary_expression", "BinaryExpr"),
     ("conditional_expression", "ConditionalExpr"),
     ("unary_expression", "UnaryExpr"),
+    ("pointer_expression", "UnaryExpr"),
+    ("parenthesized_expression", "ParenExpr"),
+    ("cast_expression", "CastExpr"),
+    ("lambda_expression", "LambdaExpr"),
     ("call_expression", "CallExpr"),
     ("field_expression", "MemberExpr"),
     ("subscript_expression", "MemberExpr"),
+    ("initializer_list", "CompositeLiteral"),
 ];
 
 pub fn map_node_kind(node: &Node) -> &'static str {
@@ -106,7 +117,21 @@ pub fn map_node_kind(node: &Node) -> &'static str {
         return mapped;
     }
     match kind {
-        "identifier" => "Identifier",
+        "identifier"
+        | "field_identifier"
+        | "namespace_identifier"
+        | "qualified_identifier"
+        | "this" => "Identifier",
+        "parameter_list" => "ParamList",
+        "parameter_declaration" | "optional_parameter_declaration" => "Param",
+        "argument_list" => "ArgList",
+        "type_identifier"
+        | "primitive_type"
+        | "template_type"
+        | "sized_type_specifier"
+        | "auto" => "TypeRef",
+        "true" | "false" | "nullptr" => "Literal",
+        "comment" => "Comment",
         "translation_unit" => "File",
         s if s.ends_with("literal") || matches!(s, "string" | "integer" | "float") => "Literal",
         _ => "Unknown",
@@ -175,7 +200,7 @@ fn extract_type_attributes(node: &Node, source: &[u8]) -> HashMap<String, Attrib
 
 fn extract_attributes(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
     let mut attrs = extract_type_attributes(node, source);
-    attrs.extend(logical_operator_attribute(node, source));
+    attrs.extend(operator_attribute(node, source));
     attrs
 }
 
@@ -226,5 +251,60 @@ mod tests {
             uast_kind_for_native(&iface.uast_root, "field_declaration"),
             Some("FunctionDecl".to_string())
         );
+    }
+
+    #[test]
+    fn maps_cpp_structural_kinds_and_operator_attributes() {
+        let source = r#"
+#include <vector>
+// helper
+int compute(int a, const std::vector<int>& xs) {
+    int sum = a + 1;
+    int diff = a - 1;
+    for (int x : xs) {
+        sum++;
+    }
+    auto f = [](int v) { return v * 2; };
+    switch (sum) {
+        case 0: return diff;
+        default: return f(sum);
+    }
+}
+"#;
+        let parsed = parse_source(source, "cpp", None).unwrap();
+        fn walk<'a>(node: &'a UASTNode, out: &mut Vec<&'a UASTNode>) {
+            out.push(node);
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let mut all = Vec::new();
+        walk(&parsed.uast_root, &mut all);
+
+        assert!(all.iter().any(|n| n.kind == "ImportDecl"));
+        assert!(all.iter().any(|n| n.kind == "BlockStmt"));
+        assert!(all.iter().any(|n| n.kind == "CaseClause"));
+        assert!(all.iter().any(|n| n.kind == "LambdaExpr"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "ForStmt" && n.native.node_kind == "for_range_loop"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "AssignExpr" && n.native.node_kind == "update_expression"));
+        assert!(all.iter().any(|n| n.kind == "Param"));
+        assert!(all.iter().any(|n| n.kind == "TypeRef"));
+        assert!(all.iter().any(|n| n.kind == "Comment"));
+
+        let ops: Vec<&str> = all
+            .iter()
+            .filter_map(|n| match n.attributes.get("operator") {
+                Some(AttributeValue::Str(s)) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(ops.contains(&"+"), "missing `+` in {ops:?}");
+        assert!(ops.contains(&"-"), "missing `-` in {ops:?}");
+        assert!(ops.contains(&"*"), "missing `*` in {ops:?}");
+        assert!(ops.contains(&"++"), "missing `++` in {ops:?}");
     }
 }

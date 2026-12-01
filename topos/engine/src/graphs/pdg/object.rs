@@ -568,4 +568,23 @@ mod tests {
         }
         assert!(!ts_vars.contains("key"));
     }
+
+    #[test]
+    fn struct_and_object_field_names_are_not_variable_uses() {
+        let rs = "struct P { a: i32, b: i32 }\nfn f(x: i32, b: i32) -> P {\n    let a = 1;\n    let p = P { a: x, b };\n    p\n}\n";
+        let rs_vars = data_edge_vars(rs, "rust");
+        assert!(
+            !rs_vars.contains("a"),
+            "rust field name `a` read as a variable: {rs_vars:?}"
+        );
+        assert!(rs_vars.contains("b"));
+
+        let ts = "function f(x: number, b: number) {\n    const total = 1;\n    const o = { total: x, b };\n    return o;\n}\n";
+        let ts_vars = data_edge_vars(ts, "typescript");
+        assert!(
+            !ts_vars.contains("total"),
+            "ts property name `total` read as a variable: {ts_vars:?}"
+        );
+        assert!(ts_vars.contains("b"));
+    }
 }

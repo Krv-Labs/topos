@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:2f1dbeba7c9d53d8b195128f832ae87058e0b7fd239b27015861bc17e188b3af",
+  "pageVersion": "sha256:037ae5e597d709b63261fe7191c23a450bfa8db97bada8a83ef9d7708cdaeddc",
   "claims": [
     {
       "id": "claim_b8167f4a6dc049f08d3b062b0c0de27d",
@@ -60,7 +60,7 @@
       "evidence": [
         {
           "resource": "repo://Cargo.toml#L5-L9",
-          "version": "repo-lines-v1:sha256:06bfd9be5c824cff553c0a36ba0e7cc532a72175f18734cfbbeeac4dad343b9d:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDg2OTQxMmEyZThkNWYzYmFiNDE4ODZjMTNhMDZjNmYwOTkzMzg3Y2RlNzExZDgzMjZlZGI4ZDU3NzRlYzk5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg4MjMyNWQ5MTRiMjQ2MDkzMGNkMDdjM2NkOTRmNDBlOGZlYzQ2ZDYyZmVmYTIyMWRjMTgzMWRjYThiYjNiNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTE3YjcyZDZjYzY1ODdhNWZjMjExMDkzMDRjNjEzOTM2MjU5Yjk5YTExNGI4YmQ0NDExMmUzM2M1OTc2YTA4MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+          "version": "repo-lines-v1:sha256:0bc36312983cd0b65298876813028cd9b776dc558748eb001142294207ea26b2:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDg2OTQxMmEyZThkNWYzYmFiNDE4ODZjMTNhMDZjNmYwOTkzMzg3Y2RlNzExZDgzMjZlZGI4ZDU3NzRlYzk5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg4MjMyNWQ5MTRiMjQ2MDkzMGNkMDdjM2NkOTRmNDBlOGZlYzQ2ZDYyZmVmYTIyMWRjMTgzMWRjYThiYjNiNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTE3YjcyZDZjYzY1ODdhNWZjMjExMDkzMDRjNjEzOTM2MjU5Yjk5YTExNGI4YmQ0NDExMmUzM2M1OTc2YTA4MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         },
         {
           "resource": "repo://scripts/check_versions.py#L15-L105",
@@ -241,10 +241,28 @@
           "version": "repo-lines-v1:sha256:bd21553448871657482b7ae5551e77d30a962ab62b06f21a392cc18519fa1c5d:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlYjQ4YmQ3NThhMDRiMjU4MGM2MDIxYTg2ZGZiY2UyMTFmMDE1YTFkZDVjYzRmMzljMTNiNmVjZmUxNTcyOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0YmJjOTlkYTA3MzI2MDhjOTAzMmQyNDdjNzAwOTk2ZGQ2MTdmZTU5YWY4YTlhN2U5MGFlY2VhNTY1MTVmYjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
+    },
+    {
+      "id": "claim_ef61f0f1003d484c9ecc07d4f56b4dde",
+      "statement": "Topos maintains four primary test suites: topos-engine unit tests for core analysis, topos/cli/tests integration tests for CLI commands and zero-trace uninstalls, topos/mcp/tests lifecycle tests for stdio JSON-RPC initialization and server/discover, and tests/packaging pytest scripts for install preflight and Homebrew rendering.",
+      "evidence": [
+        {
+          "resource": "repo://tests/packaging/test_install_sh_preflight.py#L1-L50",
+          "version": "repo-lines-v1:sha256:5287619030e19bbca05d54a86114db5083ad80a1609ba6c41f00aeec9f08837e:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzMDVlMzBmMjcxN2FlZDBhYTI0MmZjMjYwODQ4YWQxYTg1YjE5ZjkyOTZkOTdiNThkZTM2MGM0YjcwODZlYmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2ZWMxYzczMjdlYWZmZTY0OGM0YjEyZTYzYjNmZTlmMzMwYTEwMDA3ZjcwN2UzZmEzMWY1YWUyNmNjMWY2YjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwMDRmZjcyNmE3MjFiMDMyYjIzY2JkM2M0YjVmOTcwNzBkNDM3ZGM1YjIxMTg5ZjUxNzJlNzFmYzllZGI0NjEifQ"
+        },
+        {
+          "resource": "repo://topos/cli/tests/install_e2e.rs#L1-L40",
+          "version": "repo-lines-v1:sha256:95f2c5853635e35da29c251704416a7910a5f59f08ea2ef52a59fc93f93a83c4:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxOWQ5YTk2ZDJmZWNkYzIzYzNlZmUzYzQxMGY5MDFjZGNmMzBlNGY1ZjQ2YTNhNjM1ZWFhNWU0ZDI5MjkyOWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1YWM4YjYxYjllNTk5MWU5ODhlNmI0NGU1ZDQxNzZiMjBmZWM2YjhmZjNkOWQxYTAwOWY1OGEzOTI2NWUwMjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU3YTNkNzlhZmFjYzlmOTJjZjg0MTM0OWYyMDlhZGUyYThjMTNmZWY5NDgzMjA0Nzg2NjU3NjI1N2FjNGJkMmQifQ"
+        },
+        {
+          "resource": "repo://topos/mcp/tests/lifecycle.rs#L1-L100",
+          "version": "repo-lines-v1:sha256:c688a4c45b69718a24942100159c733e5844a56bc706af4f115b2b68367d41c8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkNTRjZWMyYTQyMWRiNGMzODZhMGRhZWVmNDdjZmZhZWEzZDUzYzQxNDM0NjRhNThlMzNmNjlmZGQ4NGY2NGY4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwZWYwY2JjNjI2NTZlOWIyMzE4NjYxZTE1NDk5MWZmODJhNDdiNWRmZjcxOWViYWM3OWY1MWQxOWFiNTZmYzU5IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzMjM4ZjIwZDdlYWU0MzI4YjQ3YTEwMzdmODM3MzFkNTZiZDQxNjU0NWJjYzk3NTllN2U4MzdmODY0NDU4NDAyIn0"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T22:07:40.661Z"
+    "at": "2026-12-01T21:45:43.206Z"
   }
 }

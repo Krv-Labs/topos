@@ -5,7 +5,7 @@ description: Ownership-oriented starting points and directory layouts for Topos 
 tags: [source-map, maintenance, navigation, rust, directory-layout]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T22:07:40.661Z
+    at: 2026-12-01T21:45:43.206Z
 sources:
   - id: openwiki-source-164e2da859b5277df81c7d94
     resource: repo://.github/workflows/ci.yml
@@ -45,12 +45,12 @@ sources:
     resource: repo://topos/mcp/src/tools/depgraph.rs
   - id: openwiki-source-8680de586193e5fad2de692f
     resource: repo://topos/mcp/tests/lifecycle.rs
-generated: { by: "openwiki/0.9.0", at: "2026-11-25T22:07:40.661Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-01T21:45:43.206Z" }
 ---
 
 # Topos maintenance source map
 
-Use this as a change-planning map and directory layout reference for the Topos repository. The root Cargo workspace (`Cargo.toml`) contains three Rust crates: `topos-engine` (`topos/engine`) as the transport-free analysis core, `topos` (`topos/cli`) as the human CLI binary and local MCP launcher, and `topos-mcp` (`topos/mcp`) as the stdio MCP server implementation. `Cargo.toml` serves as the release-version authority across the workspace (version `0.16.0`).
+Use this as a change-planning map and directory layout reference for the Topos repository. The root Cargo workspace (`Cargo.toml`) contains three Rust crates: `topos-engine` (`topos/engine`) as the transport-free analysis core, `topos` (`topos/cli`) as the human CLI binary and local MCP launcher, and `topos-mcp` (`topos/mcp`) as the stdio MCP server implementation. `Cargo.toml` serves as the release-version authority across the workspace (version `0.18.0`).
 
 For broader context, see the [Architecture Overview](architecture/overview.md), [Quickstart Guide](quickstart.md), and [Testing and Release Operations](operations/testing-and-release.md).
 

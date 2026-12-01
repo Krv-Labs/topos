@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-11-25T22:19:30.825Z",
+  "updatedAt": "2026-12-01T21:57:46.656Z",
   "command": "update",
-  "gitHead": "3d3e734fed345005d84433de7fc61851dd4d402c",
+  "gitHead": "d101ef8575d355874da087cc077f693309ce2d49",
   "model": "gemini-3.6-flash",
   "status": "complete",
   "language": "en"

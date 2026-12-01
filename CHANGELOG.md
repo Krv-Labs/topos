@@ -10,6 +10,49 @@ History & Release Convention in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-30
+
+### Added
+
+- `topos-engine` gains a default `ladybug` Cargo feature that gates the
+  LadybugDB native client. Build with `--no-default-features` for a pure-Rust
+  engine; reading a binary dependency-graph store then returns a clear error,
+  while JSON stores keep working.
+- `topos-engine` adds `LiteCpg`, a pure-Rust lightweight code property graph
+  built from parsed sources: package → module → file → function containment
+  (`BoundaryId`, resolved from `Cargo.toml` / `package.json` or the directory
+  layout) plus one-hop `Calls` and `UsesType` edges per function. Output is
+  deterministic regardless of input order; unsupported or unparsable files are
+  recorded as diagnostics instead of failing the build.
+
+### Changed
+
+- The Rust, JavaScript and TypeScript UAST mappers now map most structural
+  nodes (blocks, match/switch arms, parameters, types, patterns, literals,
+  comments, imports) to UAST kinds instead of `Unknown`, and record an
+  `operator` attribute on every binary, unary, compound-assignment and update
+  expression. On Topos's own source the `Unknown` share falls from about 54%
+  to 13% for Rust and from about 45–49% to 9–11% for JavaScript/TypeScript.
+- Rust test-code filtering now also drops `#[test]`, `#[<path>::test]`,
+  `#[cfg(all(test, …))]` and `#[cfg(any(test, …))]` items, while keeping
+  `#[cfg(not(test))]` items. Top-level `const`/`static` items no longer add to
+  a file's module-level control flow.
+- JavaScript/TypeScript `do … while` loops now count as loops in cyclomatic
+  and function complexity, matching the other loop forms.
+- Data dependence in the program dependence graph now understands variable
+  declarations, function parameters, destructuring patterns, loop and `catch`
+  bindings, compound assignments and `++`/`--` across Rust, JavaScript,
+  TypeScript, Python, Go and C++. `pdg.data_deps` and `pdg.density` rise
+  accordingly, and SECURE taint flows from a source to a sink through a
+  declared variable are now detected in Rust and TypeScript as in Python.
+- The Python, Go and C++ UAST mappers now map blocks, case arms, imports,
+  parameters, types, literals, lambdas, composite literals and comments to UAST
+  kinds instead of `Unknown`, and record the `operator` attribute on their
+  binary, comparison, unary and `not` expressions. On Topos's own Python the
+  `Unknown` share falls from about 55% to 34%.
+- C++ `do … while` loops now count as loops in cyclomatic and function
+  complexity, as JavaScript and TypeScript ones do.
+
 ## [0.16.0] - 2026-11-24
 
 ### Added

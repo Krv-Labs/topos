@@ -36,11 +36,29 @@ pub(super) fn defs_and_uses(stmt: &UASTNode, source: &str) -> (HashSet<String>, 
             "MemberExpr" => push_member_expr(node, mode, &mut stack),
             "Pattern" => push_pattern(node, mode, &mut stack),
             "Identifier" => record_identifier(node, mode, source, &mut defs, &mut uses),
+            "FieldInit" => push_field_init(node, mode, &mut stack),
             _ => push_native_fallback(node, mode, &mut stack),
         }
     }
 
     (defs, uses)
+}
+
+/// `P { a: x }` / `{ total: x }` / `<C prop={x} />`: the key names a field, not a
+/// local, so only the value is walked. Shorthand `P { a }` / `{ a }` keeps its
+/// single identifier, which is a real use.
+fn push_field_init<'a>(
+    node: &'a UASTNode,
+    mode: WalkMode,
+    stack: &mut Vec<(&'a UASTNode, WalkMode)>,
+) {
+    let skip_key = node.children.len() >= 2
+        && matches!(
+            node.children[0].native.node_kind.as_str(),
+            "field_identifier" | "property_identifier" | "private_property_identifier"
+        );
+    let start = usize::from(skip_key);
+    stack.extend(node.children[start..].iter().rev().map(|c| (c, mode)));
 }
 
 /// Extract bound parameter variable names from a single parameter UAST node

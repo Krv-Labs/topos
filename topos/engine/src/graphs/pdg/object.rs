@@ -25,7 +25,7 @@ use crate::graphs::cfg::models::EdgeKind;
 use crate::graphs::cfg::object::ControlFlowGraph;
 use crate::graphs::uast::models::{node_key, UASTNode};
 
-use super::dataflow::defs_and_uses;
+use super::dataflow::{defs_and_uses, extract_param_defs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DependenceKind {
@@ -76,6 +76,12 @@ impl ProgramDependenceGraph {
         Self::from_cfg(ControlFlowGraph::from_uast(uast_root), source)
     }
 
+    /// Construct DDG ∪ CDG for a single function/method UAST node, so the
+    /// CFG covers only that callable rather than its whole file.
+    pub fn from_function(func: &UASTNode, source: &str) -> Self {
+        Self::from_uast(func, source)
+    }
+
     /// Construct DDG ∪ CDG taking ownership of an already-built [`ControlFlowGraph`].
     pub fn from_cfg(cfg: ControlFlowGraph, source: &str) -> Self {
         let mut pdg = Self::from_cfg_ref(&cfg, source);
@@ -100,8 +106,16 @@ impl ProgramDependenceGraph {
         }
 
         let mut edges = Vec::new();
-        for procedure_statements in statements_by_procedure(cfg) {
-            edges.extend(compute_data_dependence(&procedure_statements, source));
+        for (entry_id, procedure_statements) in statements_by_procedure(cfg) {
+            let params = entry_id
+                .and_then(|id| cfg.procedure_params.get(&id))
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            edges.extend(compute_data_dependence(
+                params,
+                &procedure_statements,
+                source,
+            ));
         }
         edges.extend(compute_control_dependence(cfg));
 
@@ -149,17 +163,28 @@ impl Representation for ProgramDependenceGraph {
 
 /// Approximate reaching-definitions data dependence.
 ///
-/// Walks the statement list in textual order; for each statement records
-/// the variables it defines (any `Identifier` child of an `AssignExpr`
-/// in the left-hand side position) and the variables it uses (any other
-/// `Identifier` descendant). A dependence edge `u -DDG-> v[var]` is
-/// emitted when the most recent definer of `var` is `u`.
+/// Seeds `last_def` with each procedure parameter's bound variable names,
+/// then walks the statement list in textual order; for each statement records
+/// the variables it defines (`VarDecl`, `AssignExpr`, `ForStmt`, `CatchClause`,
+/// `Pattern` bindings) and the variables it uses. A dependence edge
+/// `u -DDG-> v[var]` is emitted when the most recent definer of `var` is `u`.
 ///
 /// This is intentionally coarse — no alias analysis, no SSA, no flow
 /// sensitivity. Sufficient for the security probes in v1.
-fn compute_data_dependence(statements: &[&UASTNode], source: &str) -> Vec<DependenceEdge> {
+fn compute_data_dependence(
+    params: &[UASTNode],
+    statements: &[&UASTNode],
+    source: &str,
+) -> Vec<DependenceEdge> {
     let mut edges = Vec::new();
     let mut last_def: HashMap<String, String> = HashMap::new();
+
+    for param in params {
+        let param_id = node_key(param);
+        for var in extract_param_defs(param, source) {
+            last_def.insert(var, param_id.clone());
+        }
+    }
 
     for &stmt in statements {
         let (defs, uses) = defs_and_uses(stmt, source);
@@ -184,14 +209,14 @@ fn compute_data_dependence(statements: &[&UASTNode], source: &str) -> Vec<Depend
     edges
 }
 
-/// Return CFG statements grouped by callable/module entry.
+/// Return `(Option<entry_block_id>, statements)` grouped by callable/module entry.
 ///
 /// The CFG builder wires the synthetic entry block to one `call_*`
 /// entry block per callable (and one implicit module-level callable
 /// when needed). Data dependence is intra-procedural, so each group
 /// gets its own reaching-definitions map instead of sharing
 /// file-global variable names.
-fn statements_by_procedure(cfg: &ControlFlowGraph) -> Vec<Vec<&UASTNode>> {
+fn statements_by_procedure(cfg: &ControlFlowGraph) -> Vec<(Option<usize>, Vec<&UASTNode>)> {
     let procedure_entries: Vec<usize> = cfg
         .edges
         .iter()
@@ -206,7 +231,7 @@ fn statements_by_procedure(cfg: &ControlFlowGraph) -> Vec<Vec<&UASTNode>> {
             .into_iter()
             .flat_map(|id| cfg.blocks[id].statements.iter())
             .collect();
-        return vec![all];
+        return vec![(None, all)];
     }
 
     let entry_set: HashSet<usize> = procedure_entries.iter().copied().collect();
@@ -222,7 +247,7 @@ fn statements_by_procedure(cfg: &ControlFlowGraph) -> Vec<Vec<&UASTNode>> {
                     group.extend(cfg.blocks[block_id].statements.iter());
                 }
             }
-            group
+            (Some(entry_id), group)
         })
         .collect()
 }
@@ -336,5 +361,211 @@ mod tests {
         let metrics = pdg.metrics();
         assert_eq!(metrics["pdg.data_deps"], 0.0);
         assert_eq!(metrics["pdg.density"], 0.0);
+    }
+
+    fn data_edge_vars(source: &str, language: &str) -> HashSet<String> {
+        let result = parse_source(source, language, None).unwrap();
+        assert!(!result.has_errors, "parse error in {language} fixture");
+        let pdg = ProgramDependenceGraph::from_uast(&result.uast_root, source);
+        pdg.edges
+            .iter()
+            .filter(|e| e.kind == DependenceKind::Data)
+            .map(|e| e.var.clone())
+            .collect()
+    }
+
+    #[test]
+    fn multilang_data_dependence_covers_params_vardecl_and_compound_assign() {
+        let cases = [
+            (
+                "rust",
+                "fn f(a: i32) -> i32 {\n    let x = a + 1;\n    let mut y = x;\n    y += 2;\n    y\n}\n",
+                &["a", "x", "y"][..],
+            ),
+            (
+                "typescript",
+                "function f(a: number) {\n    const x = a + 1;\n    let y = x;\n    y += 2;\n    return y;\n}\n",
+                &["a", "x", "y"][..],
+            ),
+            (
+                "javascript",
+                "function f(a) {\n    const x = a + 1;\n    let y = x;\n    y += 2;\n    return y;\n}\n",
+                &["a", "x", "y"][..],
+            ),
+            (
+                "go",
+                "package p\nfunc f(a int) int {\n    x := a + 1\n    y := x\n    y++\n    return y\n}\n",
+                &["a", "x", "y"][..],
+            ),
+            (
+                "cpp",
+                "int f(int a) {\n    int x = a + 1;\n    int y = x;\n    return y;\n}\n",
+                &["a", "x", "y"][..],
+            ),
+            (
+                "python",
+                "def f(a):\n    x = a + 1\n    y = x\n    y += 2\n    return y\n",
+                &["a", "x", "y"][..],
+            ),
+        ];
+
+        for (lang, source, expected_vars) in cases {
+            let vars = data_edge_vars(source, lang);
+            for &expected in expected_vars {
+                assert!(
+                    vars.contains(expected),
+                    "[{lang}] expected data edge for `{expected}`, got {vars:?}"
+                );
+            }
+            assert!(
+                !vars.contains("i32") && !vars.contains("number") && !vars.contains("int"),
+                "[{lang}] type name leaked into data edges: {vars:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn destructuring_patterns_emit_data_edges_in_rust_and_typescript() {
+        let rs = "fn f(p: (i32, i32)) -> i32 {\n    let (a, b) = p;\n    return a + b;\n}\n";
+        let rs_vars = data_edge_vars(rs, "rust");
+        for expected in ["p", "a", "b"] {
+            assert!(
+                rs_vars.contains(expected),
+                "rust destructuring missing `{expected}` in {rs_vars:?}"
+            );
+        }
+
+        let ts = "function f(p: { a: number; b: number }) {\n    const { a, b } = p;\n    return a + b;\n}\n";
+        let ts_vars = data_edge_vars(ts, "typescript");
+        for expected in ["p", "a", "b"] {
+            assert!(
+                ts_vars.contains(expected),
+                "ts destructuring missing `{expected}` in {ts_vars:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn for_loop_and_catch_clause_bindings_emit_data_edges() {
+        let rs_for = "fn f(xs: &[i32]) -> i32 {\n    let mut s = 0;\n    for x in xs {\n        s += x;\n    }\n    return s;\n}\n";
+        let rs_vars = data_edge_vars(rs_for, "rust");
+        for expected in ["xs", "x", "s"] {
+            assert!(
+                rs_vars.contains(expected),
+                "rust for-loop missing `{expected}` in {rs_vars:?}"
+            );
+        }
+
+        let ts_catch = "function f() {\n    try {\n        work();\n    } catch (err) {\n        log(err);\n    }\n}\n";
+        let ts_vars = data_edge_vars(ts_catch, "typescript");
+        assert!(
+            ts_vars.contains("err"),
+            "ts catch binding missing `err` in {ts_vars:?}"
+        );
+
+        let py_catch =
+            "def f():\n    try:\n        work()\n    except ValueError as err:\n        log(err)\n";
+        let py_vars = data_edge_vars(py_catch, "python");
+        assert!(
+            py_vars.contains("err"),
+            "python except binding missing `err` in {py_vars:?}"
+        );
+    }
+
+    #[test]
+    fn member_lhs_records_receiver_def_and_index_use() {
+        let ts = "function f(arr: number[], i: number, val: number) {\n    arr[i] = val;\n    return arr;\n}\n";
+        let vars = data_edge_vars(ts, "typescript");
+        for expected in ["i", "val", "arr"] {
+            assert!(
+                vars.contains(expected),
+                "member LHS missing `{expected}` in {vars:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn param_data_edges_resolve_to_cpg_nodes() {
+        use crate::graphs::cpg::object::CodePropertyGraph;
+
+        let source = "fn f(a: i32) -> i32 {\n    let x = a + 1;\n    return x;\n}\n";
+        let result = parse_source(source, "rust", None).unwrap();
+        let cpg = CodePropertyGraph::from_uast(&result.uast_root, source);
+        let ddg_edges: Vec<_> = cpg
+            .edges
+            .iter()
+            .filter(|e| e.kind == crate::graphs::cpg::models::CPGEdgeKind::Ddg)
+            .collect();
+        assert!(!ddg_edges.is_empty());
+        for edge in ddg_edges {
+            assert!(
+                cpg.nodes.contains_key(&edge.source),
+                "DDG edge source missing from CPG nodes: {}",
+                edge.source
+            );
+            assert!(
+                cpg.nodes.contains_key(&edge.target),
+                "DDG edge target missing from CPG nodes: {}",
+                edge.target
+            );
+        }
+    }
+
+    #[test]
+    fn from_function_and_advanced_bindings_work_across_languages() {
+        // Rust struct destructuring + `from_function`
+        let rs = "fn f(p: Point) -> i32 {\n    let Point { x, y: z } = p;\n    return x + z;\n}\n";
+        let parsed = parse_source(rs, "rust", None).unwrap();
+        let func = parsed
+            .uast_root
+            .children
+            .iter()
+            .find(|c| c.kind == "FunctionDecl")
+            .expect("rust FunctionDecl");
+        let pdg = ProgramDependenceGraph::from_function(func, rs);
+        let rs_vars: HashSet<String> = pdg
+            .edges
+            .iter()
+            .filter(|e| e.kind == DependenceKind::Data)
+            .map(|e| e.var.clone())
+            .collect();
+        for expected in ["p", "x", "z"] {
+            assert!(
+                rs_vars.contains(expected),
+                "missing `{expected}` in {rs_vars:?}"
+            );
+        }
+        assert!(!rs_vars.contains("Point") && !rs_vars.contains("y"));
+
+        // Go method receiver + `var` + `range` loop
+        let go = "package p\nfunc (s *Srv) Sum(xs []int) int {\n    var total int = s.base\n    for _, item := range xs {\n        total += item\n    }\n    return total\n}\n";
+        let go_vars = data_edge_vars(go, "go");
+        for expected in ["s", "xs", "item", "total"] {
+            assert!(
+                go_vars.contains(expected),
+                "go missing `{expected}` in {go_vars:?}"
+            );
+        }
+
+        // C++ compound assign + update + catch binding
+        let cpp = "int f(int a) {\n    int x = a;\n    x += 1;\n    x++;\n    try { work(x); } catch (const int& err) { return err; }\n    return x;\n}\n";
+        let cpp_vars = data_edge_vars(cpp, "cpp");
+        for expected in ["a", "x", "err"] {
+            assert!(
+                cpp_vars.contains(expected),
+                "cpp missing `{expected}` in {cpp_vars:?}"
+            );
+        }
+
+        // TypeScript for-of + renamed/default destructuring
+        let ts = "function f(items: number[], cfg: any, fallback: number) {\n    const { key: renamed, c = fallback } = cfg;\n    let acc = renamed + c;\n    for (const item of items) {\n        acc += item;\n    }\n    return acc;\n}\n";
+        let ts_vars = data_edge_vars(ts, "typescript");
+        for expected in ["cfg", "fallback", "renamed", "c", "items", "item", "acc"] {
+            assert!(
+                ts_vars.contains(expected),
+                "ts missing `{expected}` in {ts_vars:?}"
+            );
+        }
+        assert!(!ts_vars.contains("key"));
     }
 }

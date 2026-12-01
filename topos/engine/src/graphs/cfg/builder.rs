@@ -26,6 +26,8 @@
 //! expressions. Those would inflate cyclomatic complexity in ways the
 //! README's policy doesn't currently price.
 
+use std::collections::HashMap;
+
 use super::models::{BasicBlock, Blocks, CFGEdge, EdgeKind};
 use crate::graphs::uast::models::{node_key, UASTNode};
 
@@ -99,7 +101,23 @@ impl CFGBuildState {
 /// block. Module-level top-level statements (those not inside any
 /// callable) form one additional implicit callable.
 pub fn build_cfg_from_uast(uast_root: &UASTNode) -> (Blocks, Vec<CFGEdge>, usize, usize) {
+    let (blocks, edges, entry_id, exit_id, _) = build_cfg_with_params(uast_root);
+    (blocks, edges, entry_id, exit_id)
+}
+
+/// Build a CFG along with per-procedure parameter UAST nodes keyed by each
+/// callable's entry block id.
+pub(super) fn build_cfg_with_params(
+    uast_root: &UASTNode,
+) -> (
+    Blocks,
+    Vec<CFGEdge>,
+    usize,
+    usize,
+    HashMap<usize, Vec<UASTNode>>,
+) {
     let mut state = CFGBuildState::new();
+    let mut procedure_params: HashMap<usize, Vec<UASTNode>> = HashMap::new();
 
     let entry_id = state.new_block("entry");
     let exit_id = state.new_block("exit");
@@ -110,11 +128,31 @@ pub fn build_cfg_from_uast(uast_root: &UASTNode) -> (Blocks, Vec<CFGEdge>, usize
         // An empty / declaration-only file — wire entry directly to exit
         // so the CFG remains connected and cyclomatic = E - N + 2 = 1.
         state.add_edge(entry_id, exit_id, EdgeKind::Unconditional);
-        return (state.blocks, state.edges, entry_id, state.exit_id);
+        return (
+            state.blocks,
+            state.edges,
+            entry_id,
+            state.exit_id,
+            procedure_params,
+        );
     }
 
     for callable in callables {
         let callable_entry = state.new_block(&format!("call_{}", callable.label));
+        if !callable.params.is_empty() {
+            let owned_params = callable
+                .params
+                .into_iter()
+                .map(|param| {
+                    let mut owned = param.clone();
+                    if owned.id.is_empty() {
+                        owned.id = node_key(param);
+                    }
+                    owned
+                })
+                .collect();
+            procedure_params.insert(callable_entry, owned_params);
+        }
         state.add_edge(entry_id, callable_entry, EdgeKind::Unconditional);
         if let Some(tail_id) = build_block_sequence(&mut state, callable.statements, callable_entry)
         {
@@ -122,7 +160,13 @@ pub fn build_cfg_from_uast(uast_root: &UASTNode) -> (Blocks, Vec<CFGEdge>, usize
         }
     }
 
-    (state.blocks, state.edges, entry_id, state.exit_id)
+    (
+        state.blocks,
+        state.edges,
+        entry_id,
+        state.exit_id,
+        procedure_params,
+    )
 }
 
 // --- Iterative walker --------------------------------------------------
@@ -832,6 +876,7 @@ fn build_block_sequence(
 struct CallableBody<'a> {
     label: String,
     statements: Vec<&'a UASTNode>,
+    params: Vec<&'a UASTNode>,
 }
 
 fn collect_callable_bodies(root: &UASTNode) -> Vec<CallableBody<'_>> {
@@ -842,6 +887,7 @@ fn collect_callable_bodies(root: &UASTNode) -> Vec<CallableBody<'_>> {
             found.push(CallableBody {
                 label: node.kind.clone(),
                 statements: function_body(node),
+                params: callable_params(node),
             });
             continue; // don't descend into nested defs — nested counted separately
         }
@@ -872,11 +918,106 @@ fn collect_callable_bodies(root: &UASTNode) -> Vec<CallableBody<'_>> {
             found.push(CallableBody {
                 label: "FunctionDecl".to_string(),
                 statements,
+                params: Vec::new(),
             });
         }
     }
 
     found
+}
+
+/// Extract parameter UAST nodes from a `FunctionDecl` or `MethodDecl` across
+/// all supported languages (Rust, TS, JS, Python, Go, C++).
+fn callable_params(callable: &UASTNode) -> Vec<&UASTNode> {
+    let mut params = Vec::new();
+    let is_go_method = callable.native.node_kind == "method_declaration";
+    let mut param_lists_seen = 0usize;
+    let max_param_lists = if is_go_method { 2 } else { 1 };
+
+    for child in &callable.children {
+        if is_block_container(child) {
+            break;
+        }
+        if is_param_list(child) {
+            if param_lists_seen < max_param_lists {
+                collect_params_from_list(child, &mut params);
+                param_lists_seen += 1;
+            }
+            continue;
+        }
+        // C++ nests `parameter_list` inside `function_declarator` (possibly
+        // wrapped in `pointer_declarator` / `reference_declarator`).
+        if matches!(
+            child.native.node_kind.as_str(),
+            "function_declarator" | "pointer_declarator" | "reference_declarator"
+        ) {
+            if let Some(list) = find_nested_param_list(child) {
+                collect_params_from_list(list, &mut params);
+            }
+            continue;
+        }
+        // JS/TS single-parameter arrow functions (`x => x + 1`) place the
+        // parameter directly as a child before the body, with no ParamList.
+        if callable.native.node_kind == "arrow_function"
+            && matches!(child.kind.as_str(), "Identifier" | "Pattern" | "Param")
+        {
+            params.push(child);
+        }
+    }
+    params
+}
+
+fn is_param_list(node: &UASTNode) -> bool {
+    node.kind == "ParamList"
+        || matches!(
+            node.native.node_kind.as_str(),
+            "parameters" | "formal_parameters" | "parameter_list"
+        )
+}
+
+fn find_nested_param_list(node: &UASTNode) -> Option<&UASTNode> {
+    let mut stack = vec![node];
+    while let Some(current) = stack.pop() {
+        if is_param_list(current) {
+            return Some(current);
+        }
+        if matches!(
+            current.native.node_kind.as_str(),
+            "function_declarator" | "pointer_declarator" | "reference_declarator"
+        ) {
+            stack.extend(current.children.iter().rev());
+        }
+    }
+    None
+}
+
+fn collect_params_from_list<'a>(list: &'a UASTNode, out: &mut Vec<&'a UASTNode>) {
+    for child in &list.children {
+        if child.kind == "Comment" {
+            continue;
+        }
+        if child.kind == "Param"
+            || matches!(child.kind.as_str(), "Identifier" | "Pattern")
+            || matches!(
+                child.native.node_kind.as_str(),
+                "parameter"
+                    | "self_parameter"
+                    | "variadic_parameter"
+                    | "required_parameter"
+                    | "optional_parameter"
+                    | "parameter_declaration"
+                    | "variadic_parameter_declaration"
+                    | "optional_parameter_declaration"
+                    | "typed_parameter"
+                    | "default_parameter"
+                    | "typed_default_parameter"
+                    | "list_splat_pattern"
+                    | "dictionary_splat_pattern"
+            )
+        {
+            out.push(child);
+        }
+    }
 }
 
 const STATEMENT_KINDS: &[&str] = &[

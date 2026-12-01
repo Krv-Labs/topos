@@ -1,11 +1,11 @@
 ---
 type: workflow guide
 title: Agent and CLI Workflows
-description: Execution workflows for code analysis, PR recaps, refactoring guidance, dependency graphs, and coverage using Topos CLI and MCP server.
+description: Workflows for Topos CLI subcommands (evaluate, inspect, pr-recap, install, update), MCP stdio tool execution, agent context optimization, diagnostics, and refactoring guidance.
 tags: [workflows, cli, mcp, agents, refactoring, rust]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T22:07:40.661Z
+    at: 2026-12-01T21:45:43.206Z
 sources:
   - id: openwiki-source-93f85226798aef0cc55ea558
     resource: repo://topos/cli/src/commands/composable.rs
@@ -17,10 +17,16 @@ sources:
     resource: repo://topos/cli/src/commands/evaluate/mod.rs
   - id: openwiki-source-78651bb6dbb5d3f75755062b
     resource: repo://topos/cli/src/commands/inspect/mod.rs
+  - id: openwiki-source-1acdcf52cfb4a8b45468a39a
+    resource: repo://topos/cli/src/commands/install/mod.rs
+  - id: openwiki-source-3e71a723bc6b684f48f3f2f7
+    resource: repo://topos/cli/src/commands/update/mod.rs
   - id: openwiki-source-fc2ccc731e9f8934a8dd55ae
     resource: repo://topos/cli/src/main.rs
   - id: openwiki-source-df79c5469592649ea5754e19
     resource: repo://topos/engine/src/graphs/ast/languages.rs
+  - id: openwiki-source-d65707c192fde6f442351358
+    resource: repo://topos/mcp/src/context_budget.rs
   - id: openwiki-source-d2e755265f68157a7939a2d3
     resource: repo://topos/mcp/src/diagnostics.rs
   - id: openwiki-source-3ffc625fdcca55488739d27a
@@ -47,45 +53,48 @@ sources:
     resource: repo://topos/mcp/src/tools/refactor.rs
   - id: openwiki-source-8680de586193e5fad2de692f
     resource: repo://topos/mcp/tests/lifecycle.rs
-generated: { by: "openwiki/0.9.0", at: "2026-11-25T22:07:40.661Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-01T21:45:43.206Z" }
 ---
 
 # Agent and CLI Workflows
 
-Topos provides the `topos` CLI for local terminal operations and the stdio `topos-mcp` server for Model Context Protocol (MCP) hosts and autonomous AI agents. Both interfaces invoke the same underlying quality engine in `topos-engine`, but operate under distinct interaction contracts: CLI output is formatted for human terminal display or shell scripting, whereas MCP tool definitions, JSON schemas, result structures, tool annotations, protocol revisions, and filesystem containment boundaries constitute public contracts for external agents. Quality lattice verdicts are defined in the [Quality Model](../domain/quality-model.md); structural test coverage and advisory refactoring hotspot analysis operate as complementary architectural signals outside the four-pillar lattice.
+Topos provides the `topos` CLI for local terminal operations and the stdio `topos-mcp` server for Model Context Protocol (MCP) hosts and autonomous AI agents. Both interfaces invoke the same underlying quality engine in `topos-engine`, but operate under distinct interaction contracts: CLI output is formatted for human terminal display, shell scripts, and interactive TTY prompts, whereas MCP tool definitions, JSON schemas, token-budgeted result structures, tool annotations, protocol revisions, and filesystem containment boundaries constitute public contracts for external agents. Quality lattice verdicts are defined in the [Quality Model](../domain/quality-model.md); structural test coverage and advisory refactoring hotspot analysis operate as complementary architectural signals outside the four-pillar lattice.
 
 ## Command Invocation and Dispatch Architecture
 
-While CLI commands run ephemerally from shell arguments and write formatted human text or JSON documents directly to standard streams, MCP tool calls run over a long-lived JSON-RPC stdio connection with strict security containment checks and standardized response structures.
+While CLI commands run ephemerally from shell arguments and write formatted human text, interactive menus, or JSON documents directly to standard streams, MCP tool calls run over a long-lived JSON-RPC stdio connection with strict security containment checks and standardized response structures.
 
 ```mermaid
 sequenceDiagram
-    participant User as User / Shell
+    participant User as User / Terminal TTY / CI
     participant Main as CLI Main Entrypoint
     participant Clap as Pre-Dispatch & Clap Parser
-    participant Subcmd as Subcommand Handler
+    participant Handler as Subcommand Handler (evaluate/inspect/pr-recap/install/update)
     participant Engine as Topos Engine / GitNexus
-    participant Output as Terminal / Standard Output
+    participant Output as Terminal Stdout / Stderr
 
-    User->>Main: topos evaluate / inspect / pr-recap / ...
+    User->>Main: topos <subcommand> [flags]
     Main->>Clap: Check empty args or help flags
     alt empty args
         Clap-->>User: Print root help to stderr (exit 2)
     else help flag (-h / --help)
         Clap-->>User: Print help to stdout (exit 0)
     else valid subcommand
-        Clap->>Subcmd: Dispatch to subcommand handler
-        Subcmd->>Engine: Resolve inputs & GitNexus graph status
+        Clap->>Handler: Dispatch to subcommand handler
+        alt interactive TTY check (Streams::detect)
+            Handler->>User: Render interactive menu / prompt (if TTY)
+        end
+        Handler->>Engine: Resolve inputs & GitNexus graph status
         alt graph missing or stale
             Engine->>Engine: Run gitnexus analyze --skip-agents-md
         end
-        Subcmd->>Engine: CharacteristicMorphism quality lattice scoring
-        Engine-->>Subcmd: Return lattice verdict & scores
-        Subcmd->>Output: Render human text summary or JSON document
+        Handler->>Engine: CharacteristicMorphism scoring or lifecycle action
+        Engine-->>Handler: Lattice verdict, metric scores, or status report
+        Handler->>Output: Render human text summary, review card, or JSON
         Output-->>User: Exit status 0 (or exit status 1 on error)
     end
 ```
-*Sequence diagram for Topos CLI command dispatch: pre-dispatch check, clap parsing, subcommand handler execution, GitNexus graph resolution, quality engine scoring, and terminal output rendering.*
+*Sequence diagram for Topos CLI command dispatch: pre-dispatch check, clap parsing, TTY detection, subcommand handler execution, GitNexus graph resolution, quality engine scoring, and terminal output rendering.*
 
 ```mermaid
 sequenceDiagram
@@ -114,23 +123,25 @@ sequenceDiagram
 ```
 *Sequence diagram for MCP tool request execution: JSON-RPC request parsing, security path boundary enforcement, tool router dispatch, COMPOSABLE store handling, engine scoring, security overlay application, and structured response construction.*
 
-## Human CLI Commands and MCP Tool Counterparts
+## Human CLI Subcommands and MCP Tool Counterparts
 
 The root `topos` executable dispatches fourteen subcommands. Subcommand dispatch logic intercepts empty argument lists and lone `-h`/`--help` flags before clap parsing: an empty invocation prints root help to standard error and exits with status 2, while explicit help prints to standard output and exits with status 0. Handlers report execution errors as `Error: ...` and exit with status 1.
 
-The table below maps human CLI commands to their MCP tool counterparts:
+The table below maps human CLI commands to their MCP tool counterparts across core workflows:
 
 | Domain Workflow | Human CLI Command | MCP Tool Counterpart | Primary Responsibilities & Execution Mode |
 | --- | --- | --- | --- |
 | Single/Multi File Evaluation | `topos evaluate PATH... [flags]` | `topos_evaluate_file`, `topos_evaluate_project`, `topos_evaluate_code` | Scores quality lattice pillars (SIMPLE, SECURE, NAVIGABLE, and COMPOSABLE if graph available). Emits terminal summary/details or JSON document. |
 | Single File Inspection | `topos inspect FILE [flags]` | `topos_inspect_code` | Provides function-level metrics, UAST representation, line-level targets, and remediation guidance for a single source target or snippet. |
 | Pull Request / Range Recap | `topos pr-recap RANGE_OR_PR [flags]` | `topos_pr_recap` | Computes structural diff ledger between base and head commits, detects split clusters, applies PR gate policies (`relaxed`, `recommended`, `strict`), and produces terminal cards or Markdown review comments. |
+| Harness Registration & Management | `topos install [subcommand]`, `topos uninstall` | N/A (Server Operational Management) | Registers or removes the Topos MCP stdio server across agent harnesses (Claude Desktop, Cursor, Windsurf, Zed, Goose, Roo Code, Cline, etc.) and reports registration status. See [Harness Registration](harness-registration.md). |
+| Binary & Release Updates | `topos update [flags]` | N/A (Server Operational Management) | Surveys installation channels (binary, Homebrew, Cargo, source checkout), checks release checksums, and updates Topos binaries safely. |
 | Refactor Hotspot Analysis | `topos refactor FILE [flags]` | `topos_refactor_hotspots` | Computes CFG cycle bases (homology), MDG Forman curvature, or GitNexus process graph curvature to identify architectural friction points outside scoring. |
 | Structural Test Coverage | `topos coverage PATH...` | `topos_calculate_coverage` | Matches UAST declarations and k-gram call paths against test files without executing test code, operating outside the quality lattice. |
 | Dependency Graph Management | `topos depgraph generate [PATH]`, `topos depgraph status` | `topos_depgraph_status` (read-only), `topos_generate_depgraph` (side-effecting) | Generates, refreshes, or verifies the GitNexus Module Dependency Graph (MDG) required for COMPOSABLE scoring. |
 | Structural AST Comparison | `topos compare PATH1 PATH2` | `topos_compare_files`, `topos_compare_revisions` | Calculates tree edit distance, operation breakdown, and structural similarity percentage between two source files or Git revisions. |
 
-`topos mcp` creates a multi-threaded Tokio runtime and delegates directly to `topos_mcp::server::serve`, sharing the exact serving implementation as `topos-mcp`. Harness installation, removal, and status management are separate operational workflows; see [Harness Registration](harness-registration.md).
+`topos mcp` creates a multi-threaded Tokio runtime and delegates directly to `topos_mcp::server::serve`, sharing the exact serving implementation as `topos-mcp`.
 
 ### Positional Input Target and Discovery Filter Resolution
 
@@ -154,6 +165,42 @@ topos evaluate services/ -r --language python
 topos evaluate src/main.rs --language python
 ```
 
+### Pull Request Recaps (`topos pr-recap`)
+
+`topos pr-recap` computes a structural balance sheet between a base commit and head commit:
+
+- **Format Modes (`--format`)**: Renders full terminal cards (`card` / `compact`), GitHub PR comments (`github`), or standard Markdown (`markdown`).
+- **Gate Presets (`--preset`)**: Enforces preset threshold policies: `relaxed`, `recommended` (default), or `strict`.
+- **Failure Policy (`--fail-on`)**: Configures process exit thresholds (`block`, `warn`, `never`).
+- **Split Detection**: Grouping heuristic identifies functions or modules split into multiple smaller components across commits, calculating net structural improvement or debt.
+
+```bash
+# Renders a terminal card comparing main to feature branch
+topos pr-recap main..HEAD --preset recommended
+
+# Emits Markdown formatted for GitHub review comments
+topos pr-recap origin/main...HEAD --format github
+```
+
+### Harness Installation and Lifecycle (`topos install` & `topos uninstall`)
+
+`topos install` registers the `topos-mcp` stdio server entry directly into agent host configurations (e.g., Claude Desktop, Cursor, Windsurf, Zed, Goose, Roo Code, Cline). 
+
+- **Single Purpose Execution**: Resolves the canonical absolute path of the `topos` binary (`topos_mcp::install::binary::resolve`) and updates host JSON/TOML configuration files atomically.
+- **Subcommands & Options**: `topos install status [--json]` reports current harness integration status across all 9 supported harnesses. `topos uninstall [--harnesses <LIST>] [--all] [-y]` removes server entries cleanly.
+- **Interactivity**: When standard error is an interactive TTY (`Streams::detect()`), `topos install` presents an interactive menu (`run_menu`) for selecting target harnesses. Non-interactive calls require explicit harness IDs or `--all`.
+
+### Updates and Binary Maintenance (`topos update`)
+
+`topos update` surveys installed Topos binaries across four release channels:
+
+1. **Binary Install (`~/.local/bin`)**: Installed via `install.sh`. Upgraded by verifying SHA-256 release checksums before atomically replacing the binary executable.
+2. **Homebrew (`brew install krv-labs/tap/topos`)**: Upgraded by delegating directly to `brew upgrade topos`.
+3. **Cargo (`~/.cargo/bin`)**: Instructs the user to execute `cargo install topos --force`.
+4. **Source Checkout**: Instructs the user to execute `git pull && cargo build --release -p topos`.
+
+Passive update checks are throttled to once every 24 hours (cached in `~/.topos/update_notice.json`). Setting `TOPOS_NO_UPDATE_NOTICES=1` silences passive terminal notices entirely. Explicit executions (`topos update`) bypass the throttle and survey published releases immediately. Running with `--check` reports update availability without prompting; `-y`/`--yes` applies available updates directly.
+
 ### COMPOSABLE Preparation and GitNexus Integration Policy
 
 COMPOSABLE scoring relies on a GitNexus Module Dependency Graph (MDG); SIMPLE, SECURE, and NAVIGABLE do not. Unless `--no-composable` or `no_composable: true` is passed, CLI commands and filesystem MCP tools execute `ensure_gitnexus_dir` (or its cancellation-aware variant `ensure_gitnexus_dir_with_cancel`) to inspect graph store state. If store state is `missing`, `stale`, `branch_not_indexed`, or `load_error`, Topos attempts to auto-generate or refresh the store by running `gitnexus analyze --skip-agents-md`.
@@ -168,13 +215,9 @@ For CLI invocations, the default graph root is the Git repository root containin
 
 In MCP contexts, file paths determine the detected project root (searching upward for `.git`, `pyproject.toml`, or `Cargo.toml`). `resolve_mcp_composable_project_root` ensures that if an explicit `gitnexus_dir` override would place the derived project root outside the trusted `TOPOS_MCP_FILE_ROOT` boundary, the resolver falls back to the trusted file root, preventing store path escape. An override inside the root that has not been created yet represents a first-run `missing` state and triggers auto-generation; symlink escapes or paths outside the root fail closed as invalid overrides.
 
-### Security Diagnostic Overlays and Risk Allowlists
+## MCP Protocol Lifecycle and Context Budget Management
 
-Security findings are generated when CPG or CFG analyses detect dangerous call patterns or untrusted data flows. When evaluating files, security diagnostic overlays classify findings into active risks and acknowledged risks based on the caller-supplied `allow` vector (e.g. `allow: ["exec", "eval"]`). Active findings gate the SECURE pillar, whereas acknowledged risks are retained in the response payload for explicit audit transparency without degrading the SECURE score.
-
-## MCP Protocol Lifecycle and Trust Boundaries
-
-The stdio `ToposServer` aggregates ten tool routers (`evaluate`, `inspect`, `pr_recap`, `coverage`, `depgraph`, `compare`, `assess`, `refactor`, `preferences`, and `docs`). It advertises tools, resources (`topos://docs/<slug>` and `topos://build`), prompts (`topos_refactor_until_ideal`), and task capabilities.
+The stdio `ToposServer` aggregates ten tool routers (`evaluate`, `inspect`, `pr_recap`, `coverage`, `depgraph`, `compare`, `assess`, `refactor`, `preferences`, and `docs`). It advertises 18 tools, resources (`topos://docs/<slug>` and `topos://build`), prompts (`topos_refactor_until_ideal`), and task capabilities.
 
 ```mermaid
 sequenceDiagram
@@ -195,15 +238,19 @@ sequenceDiagram
 
 Topos explicitly supports MCP protocol revisions from `2024-11-05` through `2026-07-28`. Initialize-era hosts send `initialize` followed by `notifications/initialized`. Protocol `2026-07-28` clients issue `server/discover` and supply client capabilities and protocol revision per request via `_meta`. Integration tests in `topos/mcp/tests/lifecycle.rs` send raw stdio JSON-RPC frames to verify protocol parity across connection flows.
 
+### Wire Size Limits and Ratcheted Context Ceilings
+
+To prevent discovery context bloat in agent sessions, `topos/mcp/src/context_budget.rs` enforces strict, ratcheted upper bounds on the tool-definition wire surface:
+
+- **Total Tool Surface Ceiling**: `42,100` characters (~10,525 tokens, estimated at `chars / 4`).
+- **Per-Tool Definition Ceiling**: `5,000` characters (~1,250 tokens).
+- **Ratcheting Policy**: Any pull request that reduces tool parameters ratchets the ceiling test down, preventing silent context window consumption growth across SDK releases.
+
 ### Filesystem Containment Boundaries
 
 Every filesystem MCP tool canonicalizes target file paths prior to reading. When `TOPOS_MCP_FILE_ROOT` is set, it establishes an absolute maximum containment boundary. Callers must supply absolute file paths or relative paths that resolve strictly within this root.
 
 Project context is resolved by identifying the nearest ancestor directory containing `.git`, `pyproject.toml`, or `Cargo.toml`. Target paths located outside the trusted boundary, symlink escapes, or directory trees missing project markers fail closed and return path access errors.
-
-## AI Agent Tool Calling Patterns and Context Budgeting
-
-Autonomous AI agents interact with Topos tools using flat parameter schemas without nested `params` wrappers. To operate effectively within LLM context windows, Topos structures responses to provide compact loop guidance and configurable response detail.
 
 ### Response Formatting, Pagination, and Cache Controls
 
@@ -233,6 +280,29 @@ Project-wide evaluations can generate large result sets. `topos_evaluate_project
 }
 ```
 
+## Diagnostics, Risk Allowlists, and Error Output Formatting
+
+Topos standardizes diagnostic presentation and error reporting across CLI and MCP interfaces.
+
+### Error Output Formatting
+
+Error handling is designed to be clear and actionable across execution modes:
+
+- **CLI Terminal Formatting**: When a command fails validation or execution, Topos prints `Error: <reason>` to standard error and exits with process status code 1. Parameter errors or missing required arguments output clap help text to standard error and exit with status code 2.
+- **MCP Tool Error Formatting**: MCP tool responses encapsulate execution failures cleanly without crashing standard I/O streams. The tool returns a structured payload (e.g., `EvaluationResult::error_result` or `RefactorResult`) containing an `error` field alongside formatted Markdown text structured as `## <Title>\n\n> ⚠️ **Error:** <message>`.
+
+### Security Diagnostic Overlays and Risk Allowlists
+
+Security findings are generated when CPG or CFG analyses detect dangerous call patterns or untrusted data flows. When evaluating files, security diagnostic overlays (`SecurityOverlay` in `topos/mcp/src/diagnostics.rs`) classify findings into active risks and acknowledged risks based on the caller-supplied `allow` vector (e.g. `allow: ["exec", "eval"]`):
+
+- **Active Findings**: Findings that match forbidden patterns without matching an allowlist entry gate the SECURE pillar score and block progression to `IDEAL`.
+- **Acknowledged Risks**: Findings explicitly matched by an allowlist rule are marked as acknowledged risks (`AcknowledgedRisk`). They are retained in the response payload for explicit audit transparency without degrading the SECURE score.
+- **Sighthound Advisories**: Summary advisories are attached to active findings for reporting without altering quality score calculations.
+
+## AI Agent Tool Calling Patterns and Refactoring Guidance
+
+Autonomous AI agents interact with Topos tools using flat parameter schemas without nested `params` wrappers. To operate effectively within LLM context windows, Topos structures responses to provide compact loop guidance and configurable response detail.
+
 ### Structured Loop Guidance: AgentContract, PreferenceWalk, and RefactorTarget
 
 Evaluation responses embed structured metadata packets that guide agent loop decisions without extra LLM reasoning cycles:
@@ -258,9 +328,13 @@ Evaluation responses embed structured metadata packets that guide agent loop dec
    - `severity`: Marked as `"fix"` when gating pillar `achieved` status, or `"improve"` when advisory. Gating targets are ordered first.
    - `metric`, `current_value`, `threshold`, `recommended_operations`, and `constraints`.
 
-## Refactoring Workflows and Prompt Engineering
+### Refactoring Hotspot Analysis (`topos_refactor_hotspots`)
 
-Topos provides built-in prompt engineering and content-addressed baseline tracking to execute reliable evaluate-edit-assess refactoring loops.
+The `topos refactor` CLI command and `topos_refactor_hotspots` MCP tool provide focused structural refactoring guidance outside the quality lattice scoring. They support three analysis targets:
+
+- **`cycles`**: Extracts CFG cycle bases (homology / Betti-1 numbers) to detect complex cyclomatic control flow loops within single functions.
+- **`dependencies`**: Calculates balanced Forman Ricci curvature on the Module Dependency Graph (MDG) to identify architectural coupling bottlenecks between modules.
+- **`process`**: Calculates directed Forman-Ricci curvature on GitNexus process graphs to spot cross-module execution hot paths.
 
 ### Autonomous Refactoring Prompt (`topos_refactor_until_ideal`)
 
@@ -331,9 +405,10 @@ cargo test -p topos-mcp
 cargo test -p topos-mcp --test lifecycle
 ```
 
-- **CLI Test Suites**: Verify multi-language discovery, `--language` filter validation, missing path reporting, and empty directory success handling.
+- **CLI Test Suites**: Verify multi-language discovery, `--language` filter validation, missing path reporting, empty directory success handling, harness install/uninstall, and update channel surveys.
 - **Snapshot Test Suites**: Confirm content-addressed storage persistence, path binding, and 24-hour expiration lifecycle.
 - **Security Test Suites**: Verify containment boundary enforcement (`TOPOS_MCP_FILE_ROOT`), path canonicalization, and symlink escape rejection.
+- **Context Budget Ratchet Tests**: Enforce tool surface total char ceiling (`42,100` chars) and per-tool ceiling (`5,000` chars) in `topos/mcp/src/context_budget.rs`.
 - **MCP Lifecycle Integration Tests**: Validate stdio protocol negotiation and tool surface parity across `2025-11-25` initialize-era and `2026-07-28` stateless `server/discover` flows.
 
 For operational deployment and harness setup, see [Harness Registration](harness-registration.md) and [Architecture Overview](../architecture/overview.md).

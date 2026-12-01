@@ -5,7 +5,7 @@ description: Immediate developer onboarding entry point, workspace CLI/MCP comma
 tags: [topos, quickstart, rust, cli, mcp, navigation]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T22:07:40.661Z
+    at: 2026-12-01T21:45:43.206Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -29,7 +29,7 @@ sources:
     resource: repo://topos/mcp/src/server.rs
   - id: openwiki-source-8680de586193e5fad2de692f
     resource: repo://topos/mcp/tests/lifecycle.rs
-generated: { by: "openwiki/0.9.0", at: "2026-11-25T22:07:40.661Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-01T21:45:43.206Z" }
 ---
 
 # Quickstart Guide
@@ -40,7 +40,7 @@ Source code and tests are primary authority. Use this quickstart guide to onboar
 
 ## Workspace Architecture
 
-The root [`Cargo.toml`](../Cargo.toml) defines the workspace package version (`0.16.0`) and contains three member crates (`members = ["topos/engine", "topos/cli", "topos/mcp"]`):
+The root [`Cargo.toml`](../Cargo.toml) defines the workspace package version (`0.18.0`) and contains three member crates (`members = ["topos/engine", "topos/cli", "topos/mcp"]`):
 
 - **`topos-engine`**: Shared pure-Rust analysis core containing configuration (`.topos.toml`), categorical primitives (`core`), AST/CFG/CPG/PDG/MDG/UAST representations (`graphs`), metrics and curvature functors (`functors`), quality policy evaluation (`evaluation`), and subprocess/filesystem edge adapters (`adapters`). It excludes CLI and MCP transport concerns.
 - **`topos`**: Standalone CLI binary (`src/main.rs`) dispatching 14 root subcommands: `evaluate`, `inspect`, `pr-recap`, `config`, `compare`, `coverage`, `badge`, `depgraph`, `cache`, `install`, `uninstall`, `update`, `status`, and `mcp`. On failure, commands print an error message to `stderr` and exit with status 1.
@@ -48,7 +48,7 @@ The root [`Cargo.toml`](../Cargo.toml) defines the workspace package version (`0
 
 ```mermaid
 flowchart TD
-    subgraph Workspace ["Cargo Workspace (v0.16.0)"]
+    subgraph Workspace ["Cargo Workspace (v0.18.0)"]
         Engine["topos-engine (Evaluation Core & Categorical Primitives)"]
         CLI["topos CLI (Command Dispatcher & Human UI)"]
         MCP["topos-mcp (Stdio MCP Server)"]
@@ -105,7 +105,7 @@ python3 scripts/check_skill.py
 python3 scripts/check_agent_plugin.py
 ```
 
-- **[`scripts/check_versions.py`](../scripts/check_versions.py)**: Reads the Cargo workspace version (`0.16.0`) from `Cargo.toml` and enforces exact version matching across `extensions/vscode/package.json`, `agent-plugin/plugin.json`, `.mcp/server.json`, and `.mcp/server.json` package arrays. When called with `--tag <tag>`, it normalizes the release git tag (stripping a leading `v`) and verifies it equals the workspace version.
+- **[`scripts/check_versions.py`](../scripts/check_versions.py)**: Reads the Cargo workspace version (`0.18.0`) from `Cargo.toml` and enforces exact version matching across `extensions/vscode/package.json`, `agent-plugin/plugin.json`, `.mcp/server.json`, and `.mcp/server.json` package arrays. When called with `--tag <tag>`, it normalizes the release git tag (stripping a leading `v`) and verifies it equals the workspace version.
 - **[`scripts/check_skill.py`](../scripts/check_skill.py)**: Validates bundled agent skills under `skills/`, checking frontmatter requirements, name matching, description length caps, required sections, and metadata schemas.
 - **[`scripts/check_agent_plugin.py`](../scripts/check_agent_plugin.py)**: Validates Agent Plugins 1.0 specifications under `agent-plugin/`, ensuring valid schema URIs, non-symlink manifest structures, command paths, and environment variable bounds.
 

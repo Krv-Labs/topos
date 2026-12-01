@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:dd9141bdee30a469655a345387c8308c2f154ef57b6d7cf0eead4047bc3c5839",
+  "pageVersion": "sha256:f73df7e2dc50cf9aa5c79e9512d3e82b736e30f753ab9a92fa0a3c270bed0458",
   "claims": [
     {
       "id": "claim_d35c701b1fbb45b5aefbd07c78c3df4c",
@@ -363,10 +363,34 @@
           "version": "repo-lines-v1:sha256:b29c9d8666f465eeefd8886334d437fde777cbfdfdfd05b8118c43a6063b3668:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAxLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJmZDhmYjU2YTgxMGQyMTgwYTAwODRhYzBlZjA1MmJhZmZlNTFkNjViZDU1OTRjOTJiYzhkNmFkZGUzMWYyZTU2IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJjZGIyNjQ5NTA5ZjNiNTNkOGZhOTgxODJkNDY5NmM3MWI2MDJiNDcyYjQ5OWNiMjk4ZTM2ZGUwYzgzNWI3MjkwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzMTZlMDIxOWJhNjFiOTc1NjM2ZWMxY2EzOGI5NTA1YjI5YjY0ZTlmOGY3YzlhNGU5NjZkMTE3YWNkYjFjZjIzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1N2M5MTc3NzIxODBhNDc2YWFmZDdjNGI4YTg5OTc4ZmRkNWU3OTM5NTNjYjJlZDUxMzFhMTQyZDZjNTg3MDEzIn0"
         }
       ]
+    },
+    {
+      "id": "claim_a0da31f422e443bca5567a40196f0fc5",
+      "statement": "The MCP tool-definition discovery surface is bounded by ratcheted total character (42,100) and per-tool (5,000) wire size ceilings in context_budget.rs to optimize LLM agent context window consumption.",
+      "evidence": [
+        {
+          "resource": "repo://topos/mcp/src/context_budget.rs#L24-L33",
+          "version": "repo-lines-v1:sha256:0a86720a6545a8bd0d4314bde68fcc5cb2bee5344208d959c713720bb4e750f9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5YjM1ZTVmZmI3MDhkNmM5MTczNzRjNmEwYWU1YmFmOTFmODg1MjQ0ODU0NzAxMDYwNjNhYjhkNGIwMWQ1YWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiOWUwN2Y3NTBiYWQ5NjJjZmM4NjhhMWFiNGEwNWUyZTkwZjllODUyMWU3NzU5ZGQ5NzgyNjdkYmQ2MmVlMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNmYmEyZTY5MWY1MTYyOWIwYzhkMjFmMTM1ZmQ1MmQ3M2E4NjkxODQ0MjE4MzAyYmZmNTA1ZDUzNWVlMDQ3YjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiMmVjMjAyMGE5ZjY3ZmQ2MmI2MTJiOGJjOTJmM2M1MWM0OTFhYmYwODUzMzMzZjZhNTQ2NDc1NzBhOWNiMTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_97eaea5abada44b6ac6fcd7feb1ce67f",
+      "statement": "Topos install registers stdio server paths into agent harness configuration files, while topos update surveys release channels and verifies binary checksums before atomic upgrades.",
+      "evidence": [
+        {
+          "resource": "repo://topos/cli/src/commands/install/mod.rs#L5-L16",
+          "version": "repo-lines-v1:sha256:1288b72575f4691ec358c55fb3a19fd6f0515b67190468c447e66a89b9dfe0d7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiMGNhNmU4Y2FiOTAwYTY4NjBkMDRjOTAzNjBjZjhkMTdmMTk4ZjczZDM0Y2EzMGE2YTVmZmJmNjYwMWZiMGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNDdlY2ZiYzMzYWRjYmQ2OWYxMDNmNjE3YTBmYmQ5ODAzZmQ1Zjk3YzNjMzY0OGNhMzMxZGRlNDU2YjRlNGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU1MTI2NWVlMTE1ZGI4M2Y3NDkwZjg2YjU4ZmE3MTVkZDNmYTAzNjBiZDI3ZjRiNmI0OGRkMThkN2ViNzhkYjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwNjkzYTQzMThkNmNlODU2NmEzZTIwNjI4ZmFmNmI3YWZkMGI3NWFjZDU1NGNhZGZmNTU4ZjAzMDljNmUyNzQifQ"
+        },
+        {
+          "resource": "repo://topos/cli/src/commands/update/mod.rs#L5-L15",
+          "version": "repo-lines-v1:sha256:8df75d02abf02b22b2ce87cb8793422bff58eb88eb99f7b63b4f781a55566bc1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwZGQzYTZhNzU2OTEzM2I4MmU4M2VkZTMzOWRkMDM4ODJjNGRhYWM2NjU0ZTFjMzkzNWY2NzVhNTQyMGVkNTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlYjgxM2ZlZWYzMzE4NDljZjMxNDFlZDA2MjkxZTc4NTIzYzYxOTg2Njg5OTkwNWFmYTg0OWFmOGEyYWJhYzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJkYWQ2NzJmZTNmOGJiNzhlZDJiZDMwYjJjZTQ5MzE1YTYzZGJmMTA5ZmJlMmQ1MjRiY2U1MzY3MzY5NTQ0ZWEifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T22:07:40.661Z"
+    "at": "2026-12-01T21:45:43.206Z"
   }
 }

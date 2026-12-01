@@ -5,7 +5,7 @@ description: Workflows and life cycle mechanics for installing Topos, registerin
 tags: [workflows, cli, mcp, agents, configuration, safety, installation, plugins, vscode]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T22:07:40.661Z
+    at: 2026-12-01T21:45:43.206Z
 sources:
   - id: openwiki-source-6b1d82c5b3e8f760360a25c5
     resource: repo://.mcp/server.json
@@ -53,7 +53,7 @@ sources:
     resource: repo://topos/mcp/src/main.rs
   - id: openwiki-source-3812b1def9fbad0607404761
     resource: repo://topos/mcp/src/server.rs
-generated: { by: "openwiki/0.9.0", at: "2026-11-25T22:07:40.661Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-01T21:45:43.206Z" }
 ---
 
 # Harness & Plugin Registration Workflow
@@ -79,13 +79,33 @@ flowchart TD
 *Installer lifecycle flow for shell-based binary distribution and environment setup.*
 
 Topos also provides standardized plugin and package metadata manifests for registry discovery and dedicated MCP transport execution:
-- `.mcp/server.json`: Standard Model Context Protocol server manifest (conforming to schema version `2025-12-11` at `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`), declaring server identity `io.github.Krv-Labs/topos`, package registry bindings for PyPI package `topos-mcp` (version `0.16.0`), `uvx` runtime hints, and stdio transport configurations.
-- `agent-plugin/plugin.json`: Plugin manifest for agent plugin ecosystems (conforming to `agent-plugins.org` schema `1.0.0` at `https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`), declaring plugin name `topos` (version `0.16.0`), ownership (`Krv Labs`, `https://krv.ai`), licensing (`BSD-3-Clause`), and repository links (`https://github.com/Krv-Labs/topos`).
+- `.mcp/server.json`: Standard Model Context Protocol server manifest (conforming to schema version `2025-12-11` at `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`), declaring server identity `io.github.Krv-Labs/topos`, package registry bindings for PyPI package `topos-mcp` (version `0.18.0`), `uvx` runtime hints, and stdio transport configurations.
+- `agent-plugin/plugin.json`: Plugin manifest for agent plugin ecosystems (conforming to `agent-plugins.org` schema `1.0.0` at `https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`), declaring plugin name `topos` (version `0.18.0`), ownership (`Krv Labs`, `https://krv.ai`), licensing (`BSD-3-Clause`), and repository links (`https://github.com/Krv-Labs/topos`).
 - `topos-mcp`: Dedicated stdio binary (`topos/mcp/src/main.rs`) serving Model Context Protocol requests directly or launched via `topos mcp`. It honors `--version` (`-V`) and `--help` (`-h`) flags directly without initiating stdio MCP transport, preventing handshake stalls during diagnostic queries or host discovery inspect passes.
 
 ## Supported Agent Harnesses and Metadata Formats
 
 The `HARNESSES` table defines the supported agent integration targets. Each entry declares the harness identifier, user configuration path, artifact format (`McpJson`, `McpToml`, `VsCodeJson`, `OpenCodeJson`), presence detector function, user messages, operational notes/caveats, and whether the pi skill reference applies. Command logic iterates this table rather than hardcoding harness-specific branches. Detection pre-checks interactive choices via `detect_*` predicates (`binary_installed` and `app_installed`), probing PATH, user bin candidates (`~/.local/bin`, `~/.cargo/bin`, `~/.opencode/bin`, `~/bin`, `%APPDATA%\npm`, `%LOCALAPPDATA%\npm`, `%LOCALAPPDATA%\Microsoft\WindowsApps`), and platform desktop app paths (`/Applications`, `%ProgramFiles%`, `/usr/share`, `/opt`), but detection never blocks an explicit command-line selection.
+
+```mermaid
+sequenceDiagram
+    participant User as CLI Caller
+    participant Cmd as Install / Status Command
+    participant Spec as HARNESSES Table
+    participant Sys as Target Environment
+
+    User->>Cmd: topos status / topos install
+    Cmd->>Spec: iterate registered harness specs
+    loop For each harness in HARNESSES table
+        Cmd->>Sys: execute detect predicate (probe PATH & app dirs)
+        Sys-->>Cmd: binary_installed / app_installed status
+        Cmd->>Sys: read config_path (e.g., ~/.claude.json, Code/User/mcp.json)
+        Sys-->>Cmd: config file content / state
+        Cmd->>Cmd: classify Artifact state (Active, Incomplete, Conflict, Absent)
+    end
+    Cmd-->>User: render status report or pre-checked selection menu
+```
+*Sequence diagram of harness detection and preflight status evaluation.*
 
 | Id | Harness | User configuration | Topos-owned MCP location | Format / Structure |
 | --- | --- | --- | --- | --- |
@@ -223,6 +243,24 @@ flowchart TD
     PiWrite --> Done
 ```
 *Detailed harness registration pathway illustrating binary resolution, inspection, backup creation, atomic updates, ledger authorization, and pi skill handling.*
+
+```mermaid
+sequenceDiagram
+    participant CLI as topos CLI
+    participant FS as Target Configuration File
+    participant Backup as Backup File (.topos.backup)
+    participant Ledger as State Ledger (install.json)
+
+    CLI->>FS: inspect existing configuration file
+    alt State is Absent or Incomplete and pre-existing file exists
+        CLI->>Backup: create pristine backup snapshot (if no backup exists)
+    end
+    CLI->>FS: atomic write via temp file (update owned fields only)
+    CLI->>Ledger: load install.json state ledger
+    CLI->>Ledger: record createdFiles for harness & createdDirs
+    CLI->>Ledger: write updated install.json atomically
+```
+*Sequence diagram of configuration file modification, backup creation, and ledger state recording.*
 
 ## Install Flow and Pi's Skill Directory Reference
 

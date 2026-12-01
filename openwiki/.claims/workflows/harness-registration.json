@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:447cb2c0ae92d207de104870bd84186a472b27fbb7059e19fe8c9742d660e7c1",
+  "pageVersion": "sha256:490afa984268e6c11529517b130df7dbc9ff0efb2e06e62bbbac9580646a415a",
   "claims": [
     {
       "id": "claim_74f28609c9e24ccd8ca4b841c7a0678b",
@@ -280,11 +280,11 @@
       "evidence": [
         {
           "resource": "repo://.mcp/server.json",
-          "version": "repo-file-v1:sha256:24dcb8394ad1690d6af5ca061c0482b0315c83afbfd383bed27675bc5c9cd15a"
+          "version": "repo-file-v1:sha256:4d8db84f4ff477254c531bc283ad0fc536244c2c9e88658cb8b04793a6905f30"
         },
         {
           "resource": "repo://agent-plugin/plugin.json",
-          "version": "repo-file-v1:sha256:55d6185075835a9579ace868a0ba14d96cf203e650688163fc8c84540e65f70e"
+          "version": "repo-file-v1:sha256:18cb496fdc03cc5acef31ce78ed3fcdb92369e138eb1b768535beedbb6661b3c"
         },
         {
           "resource": "repo://install.sh#L73-L115",
@@ -345,6 +345,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T22:07:40.661Z"
+    "at": "2026-12-01T21:45:43.206Z"
   }
 }

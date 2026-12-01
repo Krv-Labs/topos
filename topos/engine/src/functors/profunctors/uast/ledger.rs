@@ -279,8 +279,17 @@ fn sort_pool(pool: &mut [FunctionSnapshot]) {
     });
 }
 
+/// Structural node count for triviality gating.
+///
+/// Excludes empty syntactic shell wrappers (`BlockStmt`, `ParamList`) so an
+/// empty function (`fn a() {}`, `function a() {}`) stays below
+/// [`TRIVIAL_MIN_NODES`] uniformly across languages whether or not their
+/// mapper emits explicit block/parameter-list nodes.
 fn node_size(snapshot: &FunctionSnapshot) -> usize {
-    uast_dfs_kind_sequence(&snapshot.node, INCLUDE_UNKNOWN).len()
+    uast_dfs_kind_sequence(&snapshot.node, INCLUDE_UNKNOWN)
+        .into_iter()
+        .filter(|kind| !matches!(kind.as_str(), "BlockStmt" | "ParamList"))
+        .count()
 }
 
 fn is_trivial(size: usize) -> bool {

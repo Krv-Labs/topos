@@ -237,6 +237,25 @@ mod tests {
         let result = parse_source(source, "python", None).unwrap();
         assert_eq!(calculate_max_function_complexity(&result.uast_root), 4);
     }
+
+    #[test]
+    fn js_for_of_and_do_while_increase_complexity() {
+        let source = "function f(xs) { let n = 0; for (const x of xs) { n += x; } do { n++; } while (n < 5); return n; }\n";
+        let result = parse_source(source, "typescript", None).unwrap();
+        assert_eq!(calculate_max_function_complexity(&result.uast_root), 3);
+    }
+
+    #[test]
+    fn rust_closures_stay_lambda_expr_and_do_not_inflate_callable_count() {
+        let source = "fn f(xs: &[i32]) -> Vec<i32> { xs.iter().map(|x| x + 1).collect() }\n";
+        let result = parse_source(source, "rust", None).unwrap();
+        assert_eq!(calculate_function_complexities(&result.uast_root).len(), 1);
+        assert_eq!(
+            calculate_function_complexity_entries(&result.uast_root, source).len(),
+            1
+        );
+        assert_eq!(calculate_max_function_complexity(&result.uast_root), 1);
+    }
 }
 
 // ---------------------------------------------------------------------------

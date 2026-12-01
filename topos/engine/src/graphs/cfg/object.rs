@@ -693,6 +693,16 @@ mod tests {
     }
 
     #[test]
+    fn from_uast_cpp_do_while_body_keeps_its_branches() {
+        use crate::graphs::ast::dispatch::parse_source;
+        // C++ `do_statement` maps to `Unknown`; its body must still be walked.
+        let source = "int f(int n) {\n    int s = 0;\n    do {\n        if (n % 2) { s += n; }\n        n--;\n    } while (n > 0);\n    return s;\n}\n";
+        let result = parse_source(source, "cpp", None).unwrap();
+        let cfg = ControlFlowGraph::from_uast(&result.uast_root);
+        assert_eq!(cfg.cyclomatic_complexity(), 2);
+    }
+
+    #[test]
     fn from_uast_go_discriminantless_switch_counts_each_case_once() {
         use crate::graphs::ast::dispatch::parse_source;
         // Regression: the discriminant-less Go switch used to flatten each
@@ -713,5 +723,51 @@ mod tests {
         // module-level filter and bought Go an empty extra callable worth
         // +1 (issue #230). It now matches the identical C++ program above.
         assert_eq!(cfg.cyclomatic_complexity(), 3);
+    }
+
+    #[test]
+    fn from_uast_rust_top_level_const_and_static_do_not_inflate_cyclomatic() {
+        use crate::graphs::ast::dispatch::parse_source;
+        let plain = "fn f(x: i32) -> i32 { if x > 0 { 1 } else { 0 } }\n";
+        let with_consts = "const LIMIT: i32 = 10;\nstatic NAME: &str = \"a\";\nfn f(x: i32) -> i32 { if x > 0 { 1 } else { 0 } }\n";
+        let cfg_plain =
+            ControlFlowGraph::from_uast(&parse_source(plain, "rust", None).unwrap().uast_root);
+        let cfg_consts = ControlFlowGraph::from_uast(
+            &parse_source(with_consts, "rust", None).unwrap().uast_root,
+        );
+        assert_eq!(
+            cfg_consts.cyclomatic_complexity(),
+            cfg_plain.cyclomatic_complexity()
+        );
+    }
+
+    #[test]
+    fn from_uast_rust_match_and_js_loops_emit_expected_edges() {
+        use crate::graphs::ast::dispatch::parse_source;
+        let rs = "fn f(x: i32) -> i32 { match x { 1 => 10, 2 => 20, _ => 30 } }\n";
+        let cfg_rs =
+            ControlFlowGraph::from_uast(&parse_source(rs, "rust", None).unwrap().uast_root);
+        assert_eq!(
+            cfg_rs
+                .edges
+                .iter()
+                .filter(|e| e.kind == EdgeKind::SwitchCase)
+                .count(),
+            3
+        );
+        assert_eq!(cfg_rs.cyclomatic_complexity(), 3);
+
+        let js = "function f(xs) { let n = 0; for (const x of xs) { n += x; } do { n++; } while (n < 5); return n; }\n";
+        let cfg_js =
+            ControlFlowGraph::from_uast(&parse_source(js, "javascript", None).unwrap().uast_root);
+        assert_eq!(
+            cfg_js
+                .edges
+                .iter()
+                .filter(|e| e.kind == EdgeKind::Loopback)
+                .count(),
+            2
+        );
+        assert_eq!(cfg_js.cyclomatic_complexity(), 3);
     }
 }

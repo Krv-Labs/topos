@@ -4,26 +4,38 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use super::mapper_common::{logical_operator_attribute, map_tree_sitter_to_uast};
+use super::mapper_common::{map_tree_sitter_to_uast, operator_attribute};
 use super::models::{AttributeValue, UASTNode};
 
 pub fn map_node_kind(node: &Node) -> &'static str {
     let kind = node.kind();
     const NODE_KIND_TABLE: &[(&str, &str)] = &[
-        ("function_definition", "FunctionDecl"),
+        // Declarations
         ("function_declaration", "FunctionDecl"),
+        ("generator_function_declaration", "FunctionDecl"),
         ("function", "FunctionDecl"),
         ("function_expression", "FunctionDecl"),
+        ("generator_function", "FunctionDecl"),
         ("arrow_function", "FunctionDecl"),
-        ("class_definition", "TypeDecl"),
         ("class_declaration", "TypeDecl"),
+        ("class", "TypeDecl"),
         ("method_definition", "MethodDecl"),
         ("lexical_declaration", "VarDecl"),
         ("variable_declaration", "VarDecl"),
+        ("variable_declarator", "VarDeclarator"),
+        ("import_statement", "ImportDecl"),
+        ("export_statement", "ExportDecl"),
+        // Blocks & control flow
+        ("statement_block", "BlockStmt"),
+        ("switch_body", "BlockStmt"),
         ("if_statement", "IfStmt"),
         ("for_statement", "ForStmt"),
+        ("for_in_statement", "ForStmt"),
         ("while_statement", "WhileStmt"),
+        ("do_statement", "WhileStmt"),
         ("switch_statement", "MatchStmt"),
+        ("switch_case", "CaseClause"),
+        ("switch_default", "CaseClause"),
         ("return_statement", "ReturnStmt"),
         ("break_statement", "BreakStmt"),
         ("continue_statement", "ContinueStmt"),
@@ -32,22 +44,59 @@ pub fn map_node_kind(node: &Node) -> &'static str {
         ("catch_clause", "CatchClause"),
         ("finally_clause", "FinallyClause"),
         ("expression_statement", "ExprStmt"),
-        ("assignment", "AssignExpr"),
-        ("augmented_assignment", "AssignExpr"),
+        ("yield_expression", "YieldExpr"),
+        // Expressions
+        ("assignment_expression", "AssignExpr"),
+        ("augmented_assignment_expression", "AssignExpr"),
+        ("update_expression", "AssignExpr"),
         ("binary_expression", "BinaryExpr"),
-        ("boolean_operator", "BinaryExpr"),
         ("ternary_expression", "ConditionalExpr"),
         ("unary_expression", "UnaryExpr"),
+        ("await_expression", "UnaryExpr"),
+        ("spread_element", "UnaryExpr"),
+        ("parenthesized_expression", "ParenExpr"),
         ("call_expression", "CallExpr"),
+        ("new_expression", "CallExpr"),
         ("member_expression", "MemberExpr"),
-        ("field_expression", "MemberExpr"),
-        ("subscript", "MemberExpr"),
         ("subscript_expression", "MemberExpr"),
+        // Composite literals & JSX
+        ("object", "CompositeLiteral"),
+        ("array", "CompositeLiteral"),
+        ("pair", "FieldInit"),
+        ("jsx_element", "JsxExpr"),
+        ("jsx_self_closing_element", "JsxExpr"),
+        ("jsx_attribute", "FieldInit"),
+        // Parameters & arguments
+        ("formal_parameters", "ParamList"),
+        ("arguments", "ArgList"),
+        // Identifiers
         ("identifier", "Identifier"),
-        ("module", "File"),
+        ("property_identifier", "Identifier"),
+        ("private_property_identifier", "Identifier"),
+        ("shorthand_property_identifier", "Identifier"),
+        ("shorthand_property_identifier_pattern", "Identifier"),
+        ("this", "Identifier"),
+        ("super", "Identifier"),
+        ("nested_identifier", "Identifier"),
+        // Patterns
+        ("object_pattern", "Pattern"),
+        ("array_pattern", "Pattern"),
+        ("rest_pattern", "Pattern"),
+        ("pair_pattern", "Pattern"),
+        ("assignment_pattern", "Pattern"),
+        ("object_assignment_pattern", "Pattern"),
+        // Literals & trivia
+        ("number", "Literal"),
+        ("true", "Literal"),
+        ("false", "Literal"),
+        ("null", "Literal"),
+        ("undefined", "Literal"),
+        ("template_string", "Literal"),
+        ("regex", "Literal"),
+        ("jsx_text", "Literal"),
+        ("comment", "Comment"),
+        // File root
         ("program", "File"),
-        ("translation_unit", "File"),
-        ("source_file", "File"),
     ];
     if let Some((_, mapped)) = NODE_KIND_TABLE.iter().find(|(k, _)| *k == kind) {
         return mapped;
@@ -58,8 +107,13 @@ pub fn map_node_kind(node: &Node) -> &'static str {
     "Unknown"
 }
 
-fn extract_attributes(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
-    logical_operator_attribute(node, source)
+/// Shared JS/TS attribute extraction: operator tokens and `isNew` on `new_expression`.
+pub(super) fn extract_js_attributes(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
+    let mut attrs = operator_attribute(node, source);
+    if node.kind() == "new_expression" {
+        attrs.insert("isNew".to_string(), AttributeValue::Bool(true));
+    }
+    attrs
 }
 
 pub fn map_javascript_tree_to_uast(root: Node, source: &[u8], file: Option<&str>) -> UASTNode {
@@ -70,7 +124,7 @@ pub fn map_javascript_tree_to_uast(root: Node, source: &[u8], file: Option<&str>
         source,
         file,
         None,
-        Some(&extract_attributes),
+        Some(&extract_js_attributes),
     )
 }
 
@@ -124,5 +178,75 @@ mod tests {
             find_member_expr(&uast),
             "subscript_expression was not mapped to MemberExpr"
         );
+    }
+
+    #[test]
+    fn maps_js_assignments_operators_loops_and_new_expr() {
+        let source = r#"
+            function demo(items) {
+                // note
+                let total = 0;
+                for (const item of items) {
+                    total += item + 1;
+                    total -= 1;
+                }
+                do { total++; } while (total < 10);
+                const d = new Date();
+                switch (total) {
+                    case 0: return null;
+                    default: return { total, d };
+                }
+            }
+        "#;
+        let tree = parse(source);
+        let uast = map_javascript_tree_to_uast(tree.root_node(), source.as_bytes(), None);
+
+        fn walk<'a>(node: &'a UASTNode, out: &mut Vec<&'a UASTNode>) {
+            out.push(node);
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let mut all = Vec::new();
+        walk(&uast, &mut all);
+
+        let has_kind = |uast_kind: &str, native_kind: &str| {
+            all.iter()
+                .any(|n| n.kind == uast_kind && n.native.node_kind == native_kind)
+        };
+        assert!(has_kind("BlockStmt", "statement_block"));
+        assert!(has_kind("ForStmt", "for_in_statement"));
+        assert!(has_kind("WhileStmt", "do_statement"));
+        assert!(has_kind("AssignExpr", "augmented_assignment_expression"));
+        assert!(has_kind("AssignExpr", "update_expression"));
+        assert!(has_kind("CallExpr", "new_expression"));
+        assert!(has_kind("CaseClause", "switch_case"));
+        assert!(has_kind("CaseClause", "switch_default"));
+        assert!(has_kind("CompositeLiteral", "object"));
+        assert!(has_kind("Literal", "number"));
+        assert!(has_kind("Literal", "null"));
+        assert!(has_kind("Comment", "comment"));
+
+        let new_node = all
+            .iter()
+            .find(|n| n.native.node_kind == "new_expression")
+            .unwrap();
+        assert_eq!(
+            new_node.attributes.get("isNew"),
+            Some(&AttributeValue::Bool(true))
+        );
+
+        let ops: Vec<&str> = all
+            .iter()
+            .filter_map(|n| match n.attributes.get("operator") {
+                Some(AttributeValue::Str(s)) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(ops.contains(&"+"), "missing `+` in {ops:?}");
+        assert!(ops.contains(&"+="), "missing `+=` in {ops:?}");
+        assert!(ops.contains(&"-="), "missing `-=` in {ops:?}");
+        assert!(ops.contains(&"++"), "missing `++` in {ops:?}");
+        assert!(ops.contains(&"<"), "missing `<` in {ops:?}");
     }
 }

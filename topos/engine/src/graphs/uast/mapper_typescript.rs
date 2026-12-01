@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use super::mapper_common::{logical_operator_attribute, map_tree_sitter_to_uast};
-use super::mapper_javascript::map_node_kind as map_javascript_node_kind;
+use super::mapper_common::map_tree_sitter_to_uast;
+use super::mapper_javascript::{extract_js_attributes, map_node_kind as map_javascript_node_kind};
 use super::models::{AttributeValue, UASTNode};
 
 pub fn map_node_kind(node: &Node) -> &'static str {
@@ -22,6 +22,22 @@ pub fn map_node_kind(node: &Node) -> &'static str {
         // something at ambient scope" maps naturally to the variable-declaration
         // family for structural comparison purposes.
         "ambient_declaration" => "VarDecl",
+        "required_parameter" | "optional_parameter" => "Param",
+        "as_expression" | "satisfies_expression" | "type_assertion" => "CastExpr",
+        "non_null_expression" => "UnaryExpr",
+        "type_identifier"
+        | "predefined_type"
+        | "generic_type"
+        | "union_type"
+        | "intersection_type"
+        | "array_type"
+        | "tuple_type"
+        | "object_type"
+        | "function_type"
+        | "literal_type"
+        | "readonly_type"
+        | "conditional_type"
+        | "nested_type_identifier" => "TypeRef",
         _other => map_javascript_node_kind(node),
     }
 }
@@ -49,7 +65,7 @@ fn extract_type_attributes(node: &Node, _source: &[u8]) -> HashMap<String, Attri
 
 fn extract_attributes(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
     let mut attrs = extract_type_attributes(node, source);
-    attrs.extend(logical_operator_attribute(node, source));
+    attrs.extend(extract_js_attributes(node, source));
     attrs
 }
 
@@ -109,5 +125,70 @@ mod tests {
             }
         }
         assert_eq!(type_kinds, vec!["interface", "typeAlias", "enum"]);
+    }
+
+    #[test]
+    fn maps_typescript_params_types_operators_and_is_new() {
+        let source = r#"
+            import { Foo } from "./foo";
+            export function build(a: Foo, b?: number): Foo {
+                const c = a as Foo;
+                const x = (b ?? 0) + 1 - 2;
+                return new Foo(c, x);
+            }
+        "#;
+        let tree = parse(source);
+        let uast = map_typescript_tree_to_uast(tree.root_node(), source.as_bytes(), None);
+
+        fn walk<'a>(node: &'a UASTNode, out: &mut Vec<&'a UASTNode>) {
+            out.push(node);
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let mut all = Vec::new();
+        walk(&uast, &mut all);
+
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "ImportDecl" && n.native.node_kind == "import_statement"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "ExportDecl" && n.native.node_kind == "export_statement"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "Param" && n.native.node_kind == "required_parameter"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "Param" && n.native.node_kind == "optional_parameter"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "TypeRef" && n.native.node_kind == "type_identifier"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "TypeRef" && n.native.node_kind == "predefined_type"));
+        assert!(all
+            .iter()
+            .any(|n| n.kind == "CastExpr" && n.native.node_kind == "as_expression"));
+
+        let new_node = all
+            .iter()
+            .find(|n| n.native.node_kind == "new_expression")
+            .expect("TypeScript new_expression");
+        assert_eq!(new_node.kind, "CallExpr");
+        assert_eq!(
+            new_node.attributes.get("isNew"),
+            Some(&AttributeValue::Bool(true))
+        );
+
+        let ops: Vec<&str> = all
+            .iter()
+            .filter_map(|n| match n.attributes.get("operator") {
+                Some(AttributeValue::Str(s)) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(ops.contains(&"+"), "missing `+` in {ops:?}");
+        assert!(ops.contains(&"-"), "missing `-` in {ops:?}");
     }
 }

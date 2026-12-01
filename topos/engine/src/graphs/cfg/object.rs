@@ -797,4 +797,21 @@ mod tests {
         );
         assert_eq!(cfg_js.cyclomatic_complexity(), 3);
     }
+
+    #[test]
+    fn from_uast_rust_tail_expression_is_represented_in_cfg() {
+        use crate::graphs::ast::dispatch::parse_source;
+        let rs = "fn f(x: i32) -> i32 {\n    let s = x + 1;\n    s\n}\n";
+        let cfg = ControlFlowGraph::from_uast(&parse_source(rs, "rust", None).unwrap().uast_root);
+        let stmt_kinds: Vec<&str> = cfg
+            .blocks
+            .iter()
+            .flat_map(|(_, b)| b.statements.iter())
+            .map(|s| s.kind.as_str())
+            .collect();
+        assert!(
+            stmt_kinds.contains(&"Identifier") || stmt_kinds.contains(&"ReturnStmt"),
+            "expected tail expression `s` in CFG nodes, got: {stmt_kinds:?}"
+        );
+    }
 }

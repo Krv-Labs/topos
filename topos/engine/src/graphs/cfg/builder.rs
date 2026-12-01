@@ -1067,14 +1067,32 @@ fn is_block_container(node: &UASTNode) -> bool {
 /// A "statement" is any UAST node whose `kind` is in
 /// [`STATEMENT_KINDS`]. Identifiers, parameters and similar
 /// non-statement nodes are skipped.
+fn rust_tail_expr(block: &UASTNode) -> Option<&UASTNode> {
+    if block.lang != "rust" || block.kind != "BlockStmt" {
+        return None;
+    }
+    let last = block.children.iter().rev().find(|c| c.kind != "Comment")?;
+    if STATEMENT_KINDS.contains(&last.kind.as_str()) || is_block_container(last) {
+        return None;
+    }
+    Some(last)
+}
+
 fn unwrap_to_statements<'a>(nodes: impl IntoIterator<Item = &'a UASTNode>) -> Vec<&'a UASTNode> {
     let mut out = Vec::new();
+    let mut tail_exprs: std::collections::HashSet<*const UASTNode> =
+        std::collections::HashSet::new();
     let mut stack: Vec<&UASTNode> = nodes.into_iter().collect();
     stack.reverse();
     while let Some(child) = stack.pop() {
-        if STATEMENT_KINDS.contains(&child.kind.as_str()) {
+        if STATEMENT_KINDS.contains(&child.kind.as_str())
+            || tail_exprs.contains(&(child as *const UASTNode))
+        {
             out.push(child);
         } else if is_block_container(child) {
+            if let Some(tail) = rust_tail_expr(child) {
+                tail_exprs.insert(tail as *const UASTNode);
+            }
             stack.extend(child.children.iter().rev());
         }
     }

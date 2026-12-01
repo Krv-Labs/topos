@@ -6,6 +6,10 @@ license.workspace = true
 repository.workspace = true
 description = "Structural code quality engine for Topos: category-theoretic evaluation (SIMPLE/COMPOSABLE/SECURE/NAVIGABLE), tree-sitter-driven graph representations, and refactoring probes. Pure Rust, no Python bindings — see topos-mcp and topos."
 
+[features]
+default = ["ladybug"]
+ladybug = ["dep:lbug"]
+
 [dependencies]
 tree-sitter = "0.26"
 tree-sitter-python = "0.23"
@@ -28,5 +32,5 @@ flate2 = "1.0"
 toml = "0.8"
 # LadybugDB native client for COMPOSABLE binary stores (issue #198).
 # Pin to the GitNexus 1.6.x band (ladybug 0.17.x).
-lbug = "=0.17.1"
+lbug = { version = "=0.17.1", optional = true }
 libc = "0.2"

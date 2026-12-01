@@ -42,7 +42,17 @@ impl ModuleDependencyGraph {
         let mut graph = if lbug_path.is_dir() {
             Self::from_json_dir(lbug_path, target_file)?
         } else if lbug_path.is_file() {
-            Self::from_ladybug_native(lbug_path, target_file)?
+            #[cfg(feature = "ladybug")]
+            {
+                Self::from_ladybug_native(lbug_path, target_file)?
+            }
+            #[cfg(not(feature = "ladybug"))]
+            {
+                let _ = target_file;
+                return Err(MdgError::LadybugNativeFailed(
+                    "topos-engine was compiled without the `ladybug` feature".to_string(),
+                ));
+            }
         } else {
             return Err(MdgError::NotFound(lbug_path.to_path_buf()));
         };
@@ -182,5 +192,28 @@ mod tests {
         assert!(graph.incoming("File:pkg/http/json.py", None).is_empty());
         assert_eq!(graph.dropped_edge_counts().python_stdlib_import, 1);
         assert_eq!(graph.dropped_edges()[0].target_file, "pkg/http/json.py");
+    }
+
+    #[cfg(not(feature = "ladybug"))]
+    #[test]
+    fn from_lbug_path_without_ladybug_feature_returns_error() {
+        let dir =
+            std::env::temp_dir().join(format!("topos_mdg_no_ladybug_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lbug_file = dir.join("lbug");
+        std::fs::write(&lbug_file, b"binary-store-placeholder").unwrap();
+
+        let result = ModuleDependencyGraph::from_lbug_path(&lbug_file, "x");
+        std::fs::remove_dir_all(&dir).ok();
+
+        match result {
+            Err(MdgError::LadybugNativeFailed(msg)) => {
+                assert!(
+                    msg.contains("ladybug"),
+                    "expected error message to mention ladybug feature, got: {msg}"
+                );
+            }
+            other => panic!("expected Err(MdgError::LadybugNativeFailed(_)), got: {other:?}"),
+        }
     }
 }

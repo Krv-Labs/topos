@@ -117,6 +117,62 @@ fn extract_boolean_operator_logical_op(node: &Node, source: &[u8]) -> Option<Str
     None
 }
 
+/// Extract the operator token text for any binary, unary, compound-assignment,
+/// or update expression node.
+fn extract_any_operator(node: &Node, source: &[u8]) -> Option<String> {
+    if let Some(op_node) = node.child_by_field_name("operator") {
+        if let Ok(text) = op_node.utf8_text(source) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    if node.kind() == "boolean_operator" {
+        return extract_boolean_operator_logical_op(node, source);
+    }
+    // Fallback for grammars/nodes where the operator is an anonymous child
+    // without a named field (e.g. unary/update/compound assignment tokens).
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if !child.is_named() {
+            if let Ok(text) = child.utf8_text(source) {
+                let trimmed = text.trim();
+                if !trimmed.is_empty()
+                    && !matches!(trimmed, "(" | ")" | "[" | "]" | "{" | "}" | ";" | ",")
+                {
+                    return Some(trimmed.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Record `attributes["operator"]` for all binary, boolean, unary,
+/// compound-assignment, and update expressions.
+///
+/// Downstream complexity probes (`ast.max_function_complexity`) still filter
+/// explicitly to short-circuit logical operators (`and`/`or`/`&&`/`||`), while
+/// structural hashing and UAST comparison can now distinguish `a + b` from
+/// `a - b` and `x += 1` from `x -= 1`.
+pub fn operator_attribute(node: &Node, source: &[u8]) -> HashMap<String, AttributeValue> {
+    let op = match node.kind() {
+        "binary_expression"
+        | "boolean_operator"
+        | "unary_expression"
+        | "compound_assignment_expr"
+        | "augmented_assignment_expression"
+        | "augmented_assignment"
+        | "update_expression" => extract_any_operator(node, source),
+        _ => None,
+    };
+    match op {
+        Some(text) => HashMap::from([("operator".to_string(), AttributeValue::Str(text))]),
+        None => HashMap::new(),
+    }
+}
+
 /// When mapping `boolean_operator` / `binary_expression` to `BinaryExpr`,
 /// record short-circuit logical operator text for `ast.max_function_complexity`
 /// (issue #142). Nullish coalescing (`??`) is intentionally excluded.

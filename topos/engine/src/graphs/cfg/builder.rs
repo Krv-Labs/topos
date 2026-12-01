@@ -862,7 +862,10 @@ fn collect_callable_bodies(root: &UASTNode) -> Vec<CallableBody<'_>> {
         let module_children = root
             .children
             .iter()
-            .filter(|c| !matches!(c.kind.as_str(), "FunctionDecl" | "MethodDecl" | "TypeDecl"))
+            .filter(|c| {
+                !matches!(c.kind.as_str(), "FunctionDecl" | "MethodDecl" | "TypeDecl")
+                    && !matches!(c.native.node_kind.as_str(), "const_item" | "static_item")
+            })
             .collect::<Vec<_>>();
         let statements = unwrap_to_statements(module_children);
         if !statements.is_empty() {
@@ -913,18 +916,19 @@ const ARM_NATIVE_KINDS: &[&str] = &[
 
 /// Whether `node` is a switch/match case arm (see [`ARM_NATIVE_KINDS`]).
 fn is_case_arm(node: &UASTNode) -> bool {
-    node.kind == "Unknown" && ARM_NATIVE_KINDS.contains(&node.native.node_kind.as_str())
+    node.kind == "CaseClause"
+        || (node.kind == "Unknown" && ARM_NATIVE_KINDS.contains(&node.native.node_kind.as_str()))
 }
 
 /// Native tree-sitter node kinds that act as transparent block
-/// containers (no UAST kind of their own — mapped to `"Unknown"`).
+/// containers (when mapped to `"Unknown"` or wrapper containers).
 const BLOCK_NATIVE_KINDS: &[&str] = &[
     "block",
     "suite",
     "compound_statement",
     "statement_block",
     "function_body",
-    "do_statement",
+    "do_statement", // C++ (JS maps it to WhileStmt)
     "else_clause",
     "elif_clause",
     "statement_list", // Go wraps a `block`'s statements one level deeper
@@ -935,7 +939,8 @@ const BLOCK_NATIVE_KINDS: &[&str] = &[
 ];
 
 fn is_block_container(node: &UASTNode) -> bool {
-    node.kind == "Unknown" && BLOCK_NATIVE_KINDS.contains(&node.native.node_kind.as_str())
+    node.kind == "BlockStmt"
+        || (node.kind == "Unknown" && BLOCK_NATIVE_KINDS.contains(&node.native.node_kind.as_str()))
 }
 
 /// Flatten a child list, descending into block-shaped `Unknown` nodes, to
@@ -1066,7 +1071,7 @@ fn match_arms(stmt: &UASTNode) -> Vec<&UASTNode> {
         return direct;
     }
     for node in &stmt.children {
-        if node.kind != "Unknown" {
+        if !matches!(node.kind.as_str(), "BlockStmt" | "Unknown") {
             continue;
         }
         let nested: Vec<&UASTNode> = node.children.iter().filter(|c| is_case_arm(c)).collect();

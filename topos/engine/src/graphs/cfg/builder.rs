@@ -544,6 +544,9 @@ impl<'state, 'a> BuildMachine<'state, 'a> {
             self.outputs[output] = Some(current_id);
             return;
         }
+        if matches!(stmt.kind.as_str(), "VarDecl" | "AssignExpr") {
+            self.state.push_statement(current_id, stmt);
+        }
         let nested_entry = self.state.new_block("nested");
         self.state
             .add_edge(current_id, nested_entry, EdgeKind::Unconditional);

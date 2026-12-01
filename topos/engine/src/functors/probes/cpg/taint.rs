@@ -285,4 +285,21 @@ mod tests {
         let cpg = CodePropertyGraph::from_uast(&result.uast_root, source);
         assert_eq!(taint_flow_paths(&cpg, &HashSet::new()), 1);
     }
+
+    #[test]
+    fn typescript_direct_source_to_sink_flow_is_detected() {
+        let source = "function handle(req: any) {\n    const q = req.query;\n    eval(q);\n}\n";
+        let result = parse_source(source, "typescript", None).unwrap();
+        let cpg = CodePropertyGraph::from_uast(&result.uast_root, source);
+        assert_eq!(taint_flow_paths(&cpg, &HashSet::new()), 1);
+    }
+
+    #[test]
+    fn rust_direct_source_to_sink_flow_is_detected() {
+        let source =
+            "fn run() {\n    let v = std::env::var(\"K\");\n    unsafe { transmute(v) };\n}\n";
+        let result = parse_source(source, "rust", None).unwrap();
+        let cpg = CodePropertyGraph::from_uast(&result.uast_root, source);
+        assert_eq!(taint_flow_paths(&cpg, &HashSet::new()), 1);
+    }
 }

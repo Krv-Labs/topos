@@ -22,7 +22,7 @@ use petgraph::algo::dominators;
 use petgraph::prelude::*;
 use petgraph::visit::Reversed;
 
-use super::builder::build_cfg_from_uast;
+use super::builder::build_cfg_with_params;
 use super::models::{Blocks, CFGEdge, EdgeKind};
 use crate::graphs::base::Representation;
 use crate::graphs::uast::models::UASTNode;
@@ -37,6 +37,8 @@ pub struct ControlFlowGraph {
     pub edges: Vec<CFGEdge>,
     pub entry_id: usize,
     pub exit_id: usize,
+    /// Per-procedure parameter UAST nodes, keyed by each callable's entry block id.
+    pub procedure_params: HashMap<usize, Vec<UASTNode>>,
 }
 
 impl ControlFlowGraph {
@@ -46,13 +48,20 @@ impl ControlFlowGraph {
             edges,
             entry_id,
             exit_id,
+            procedure_params: HashMap::new(),
         }
     }
 
     /// Build a CFG from a UAST root, covering every callable.
     pub fn from_uast(uast_root: &UASTNode) -> Self {
-        let (blocks, edges, entry_id, exit_id) = build_cfg_from_uast(uast_root);
-        ControlFlowGraph::new(blocks, edges, entry_id, exit_id)
+        let (blocks, edges, entry_id, exit_id, procedure_params) = build_cfg_with_params(uast_root);
+        ControlFlowGraph {
+            blocks,
+            edges,
+            entry_id,
+            exit_id,
+            procedure_params,
+        }
     }
 
     // --- Graph queries ---------------------------------------------------

@@ -227,10 +227,11 @@ fn statements_by_procedure(cfg: &ControlFlowGraph) -> Vec<(Option<usize>, Vec<&U
     if procedure_entries.is_empty() {
         let mut block_ids: Vec<&usize> = cfg.blocks.keys().collect();
         block_ids.sort();
-        let all = block_ids
+        let mut all: Vec<&UASTNode> = block_ids
             .into_iter()
             .flat_map(|id| cfg.blocks[id].statements.iter())
             .collect();
+        all.sort_by_key(|s| s.span.start_byte);
         return vec![(None, all)];
     }
 
@@ -247,6 +248,7 @@ fn statements_by_procedure(cfg: &ControlFlowGraph) -> Vec<(Option<usize>, Vec<&U
                     group.extend(cfg.blocks[block_id].statements.iter());
                 }
             }
+            group.sort_by_key(|s: &&UASTNode| s.span.start_byte);
             (Some(entry_id), group)
         })
         .collect()
@@ -586,5 +588,57 @@ mod tests {
             "ts property name `total` read as a variable: {ts_vars:?}"
         );
         assert!(ts_vars.contains("b"));
+    }
+
+    fn data_edges_by_text(source: &str, language: &str) -> Vec<(String, String, String)> {
+        let result = parse_source(source, language, None).unwrap();
+        assert!(!result.has_errors, "parse error in {language} fixture");
+        let pdg = ProgramDependenceGraph::from_uast(&result.uast_root, source);
+        let text: HashMap<String, String> = pdg
+            .statements
+            .iter()
+            .map(|s| {
+                let t = source[s.span.start_byte..s.span.end_byte].to_string();
+                (node_key(s), t)
+            })
+            .collect();
+        pdg.edges
+            .iter()
+            .filter(|e| e.kind == DependenceKind::Data)
+            .filter_map(|e| {
+                Some((
+                    text.get(&e.source)?.clone(),
+                    text.get(&e.target)?.clone(),
+                    e.var.clone(),
+                ))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_definition_inside_a_nested_loop_body_reaches_the_use_after_the_loop() {
+        let cases = [
+            (
+                "typescript",
+                "function f(xs: number[]) {\n    let t = 0;\n    for (const x of xs) {\n        if (x > 0) {\n            t += x;\n        }\n    }\n    return t;\n}\n",
+                "t += x;",
+                "return t;",
+            ),
+            (
+                "rust",
+                "fn f(xs: &[i32]) -> i32 {\n    let mut t = 0;\n    for x in xs {\n        if *x > 0 {\n            t += x;\n        }\n    }\n    return t;\n}\n",
+                "t += x;",
+                "return t",
+            ),
+        ];
+        for (lang, source, def, use_) in cases {
+            let edges = data_edges_by_text(source, lang);
+            assert!(
+                edges
+                    .iter()
+                    .any(|(s, t, v)| s == def && t == use_ && v == "t"),
+                "[{lang}] expected `{def}` -> `{use_}` on `t`, got {edges:?}"
+            );
+        }
     }
 }

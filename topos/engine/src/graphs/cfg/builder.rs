@@ -425,6 +425,7 @@ impl<'state, 'a> BuildMachine<'state, 'a> {
             "IfStmt" => self.start_if(stmt, current_id, output),
             "ForStmt" | "WhileStmt" => self.start_loop(stmt, current_id, output),
             "MatchStmt" => self.start_match(stmt, current_id, output),
+            "CaseClause" => self.start_case_clause(stmt, current_id, output),
             "TryStmt" => self.start_try(stmt, current_id, output),
             "ReturnStmt" | "ThrowStmt" | "BreakStmt" | "ContinueStmt" => {
                 self.finish_terminal(stmt, current_id, output)
@@ -558,6 +559,19 @@ impl<'state, 'a> BuildMachine<'state, 'a> {
                 output,
             }));
         self.push_sequence(inner, 0, nested_entry, nested_output);
+    }
+
+    fn start_case_clause(&mut self, stmt: &'a UASTNode, current_id: usize, output: usize) {
+        let stmts: Vec<&'a UASTNode> = stmt
+            .children
+            .iter()
+            .filter(|c| STATEMENT_KINDS.contains(&c.kind.as_str()))
+            .collect();
+        if stmts.len() > 1 {
+            self.push_sequence(stmts, 0, current_id, output);
+        } else {
+            self.start_nested(stmt, current_id, output);
+        }
     }
 
     fn execute_continuation(&mut self, task: ContinuationTask<'a>) {

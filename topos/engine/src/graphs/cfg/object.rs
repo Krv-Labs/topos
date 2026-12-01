@@ -693,6 +693,23 @@ mod tests {
     }
 
     #[test]
+    fn from_uast_typescript_switch_case_keeps_statements_before_break() {
+        use crate::graphs::ast::dispatch::parse_source;
+        let source = "function f(x: number, d: number): number {\n  let r = 0;\n  switch (x) {\n    case 1:\n      r = d;\n      break;\n    default:\n      r = 1;\n      break;\n  }\n  return r;\n}\n";
+        let result = parse_source(source, "typescript", None).unwrap();
+        let cfg = ControlFlowGraph::from_uast(&result.uast_root);
+        let stmts: Vec<&str> = cfg
+            .blocks
+            .values()
+            .flat_map(|b| b.statements.iter().map(|s| s.kind.as_str()))
+            .collect();
+        assert!(
+            stmts.contains(&"ExprStmt") || stmts.contains(&"AssignExpr"),
+            "expected assignment statement in switch case to be present in CFG statements, got: {stmts:?}"
+        );
+    }
+
+    #[test]
     fn from_uast_cpp_switch_counts_each_arm() {
         use crate::graphs::ast::dispatch::parse_source;
         let source = "int f(int x) {\n    int y;\n    switch (x) {\n        case 1: y = 1;\n        case 2: y = 2;\n        default: y = 3;\n    }\n    return y;\n}\n";

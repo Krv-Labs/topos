@@ -10,6 +10,16 @@ History & Release Convention in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
+### Fixed
+
+- Skip `FieldInit` key identifiers in PDG dataflow use walks (#531).
+- Sort PDG procedure statements by source position (#532).
+- Preserve `VarDecl` and `AssignExpr` statements wrapping control flow in CFG (#533).
+- Preserve statements before `break` in switch case clauses in CFG (#534).
+- Include Rust block tail expressions in CFG statements (#535).
+
 ## [0.17.0] - 2026-11-30
 
 ### Added

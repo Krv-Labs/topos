@@ -641,4 +641,13 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn let_bound_match_and_if_preserve_binding_data_edges() {
+        let src = "fn f(x: i32) -> i32 {\n    let r = match x {\n        0 => 1,\n        _ => x,\n    };\n    let s = if r > 0 { r } else { 0 };\n    return s;\n}\n";
+        let vars = data_edge_vars(src, "rust");
+        for expected in ["x", "r", "s"] {
+            assert!(vars.contains(expected), "missing `{expected}` in {vars:?}");
+        }
+    }
 }

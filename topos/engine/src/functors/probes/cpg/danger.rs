@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use crate::graphs::cpg::models::CPGNode;
 use crate::graphs::cpg::object::CodePropertyGraph;
+use crate::graphs::cpg::symbols::extract_call_callee_with;
 
 /// Per-language registry of forbidden symbol names. Conservative — meant
 /// to flag the obvious footguns, not to compete with a full SAST.
@@ -92,56 +93,11 @@ pub fn dangerous_api_reachable(cpg: &CodePropertyGraph, allow: &HashSet<String>)
 /// (`a.b().eval`) is prefixed with `?`, so it still ends in `.eval` but
 /// never equals a bare key.
 pub fn call_callee(cpg: &CodePropertyGraph, node: &CPGNode) -> Option<String> {
-    if node.kind() != "CallExpr" && node.uast.native.node_kind != "new_expression" {
-        return None;
-    }
-    let mut head = node.uast.children.first()?;
-    loop {
-        let full = cpg.nodes.get(&head.id).map_or(head, |found| &found.uast);
-        let kind = full.native.node_kind.as_str();
-        head = if kind == "type_assertion" {
-            full.children.last()?
-        } else if CALLEE_WRAPPERS.contains(&kind) {
-            full.children.first()?
-        } else {
-            break;
-        };
-    }
-    if ARGUMENT_KINDS.contains(&head.native.node_kind.as_str()) {
-        return None;
-    }
-    let name = dotted_name(cpg.source.get(head.span.start_byte..head.span.end_byte)?);
-    (!name.is_empty()).then_some(name)
-}
-
-const CALLEE_WRAPPERS: [&str; 5] = [
-    "parenthesized_expression",
-    "non_null_expression",
-    "generic_function",
-    "as_expression",
-    "satisfies_expression",
-];
-const ARGUMENT_KINDS: [&str; 2] = ["arguments", "argument_list"];
-
-fn dotted_name(text: &str) -> String {
-    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    let joined = compact
-        .replace("?.", ".")
-        .replace("::", ".")
-        .replace("->", ".")
-        .replace('!', "");
-    let is_name = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '.');
-    let start = joined
-        .char_indices()
-        .rev()
-        .take_while(|(_, c)| is_name(*c))
-        .last()
-        .map_or(joined.len(), |(at, _)| at);
-    let name = &joined[start..];
-    if start > 0 && name.starts_with('.') {
-        return format!("?{}", name.trim_end_matches('.'));
-    }
-    name.trim_matches('.').to_string()
+    let raw = extract_call_callee_with(&node.uast, &cpg.source, |child| {
+        cpg.nodes.get(&child.id).map_or(child, |found| &found.uast)
+    })?;
+    let trimmed = raw.trim_end_matches('!');
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 /// The registry key `callee` matches, or `None`.

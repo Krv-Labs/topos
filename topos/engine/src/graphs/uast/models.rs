@@ -9,8 +9,10 @@
 
 use std::collections::HashMap;
 
+use serde::Serialize;
+
 /// A byte/line/column range in a source file.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct SourceSpan {
     pub file: Option<String>,
     pub start_byte: usize,
